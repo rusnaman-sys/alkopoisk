@@ -14,15 +14,16 @@ android {
         versionName = "1.0.$versionCode"
     }
     signingConfigs {
-        create("release") {
-            // Ключ зашифрован; пароль хранится в секрете Actions KEY_PASSWORD
-            storeFile = rootProject.file("keystore/release.jks")
-            storePassword = System.getenv("KEY_PASSWORD") ?: ""; keyAlias = "alkopoisk"; keyPassword = storePassword
+        // Одноразовый открытый ключ для тестовых сборок (пакет .test). Основной ключ, release.jks, здесь не используется
+        create("test") {
+            storeFile = rootProject.file("keystore/test.jks")
+            storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"
         }
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            applicationIdSuffix = ".test"
+            signingConfig = signingConfigs.getByName("test")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
