@@ -13,21 +13,27 @@ import androidx.compose.ui.unit.sp
 /** Что сейчас с обновлением. */
 data class UpdateState(
     val release: Release? = null, val checking: Boolean = false, val checked: Boolean = false,
-    val progress: Float? = null, val error: String? = null,
+    val progress: Float? = null, val installing: Boolean = false, val slow: Boolean = false, val error: String? = null,
 )
 
 /** Плашка о новой версии. Если её нет, места не занимает. */
 @Composable
-fun UpdateBanner(u: UpdateState, onUpdate: () -> Unit) {
+fun UpdateBanner(u: UpdateState, onUpdate: () -> Unit, open: (String) -> Unit) {
     val r = u.release ?: return
     Surface(Modifier.fillMaxWidth().padding(16.dp, 4.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.padding(16.dp, 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Вышла версия ${r.version}", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Button(onUpdate, enabled = u.progress == null) { Text(if (u.progress == null) "Обновить" else "Качаю…") }
+                Button(onUpdate, enabled = u.progress == null && !u.installing) { Text(if (u.installing) "Ставлю…" else if (u.progress != null) "Качаю…" else "Обновить") }
             }
             u.progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(vertical = 6.dp)) }
+            if (u.installing) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                Text(if (u.slow) "Телефон долго проверяет файл. Проверь, нет ли окна Play Защиты, или скачай браузером." else "Приложение закроется само. Открой его снова.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
             u.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+            if (u.slow || u.error != null) TextButton({ open(Updater.PAGE) }) { Text("Скачать браузером") }
         }
     }
 }

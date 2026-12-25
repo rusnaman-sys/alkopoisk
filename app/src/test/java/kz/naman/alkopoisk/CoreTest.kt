@@ -53,6 +53,7 @@ class CoreTest {
         assertTrue(Text.matches("Ликер Jägermeister 1 л", Text.parse("егермейстер")))
         assertTrue(Text.matches("Коньяк Hennessy V.S.O.P. 0,7", Text.parse("хеннесси vsop")))
         assertFalse(Text.matches("Коньяк Hennessy V.S.O.P. 0,7", Text.parse("hennessy vs")))
+        assertTrue(Text.matches("Виски Jameson 0,7 л.", Text.parse("jameson irish")))
         assertTrue(Text.matches("Водка Белуга", Text.parse("beluga")))
     }
     @Test fun champagneVolumes() {

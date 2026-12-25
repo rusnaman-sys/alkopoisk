@@ -39,7 +39,6 @@ class AppLiveTest {
         println("UPDATE ${BuildConfig.VERSION_NAME} -> ${r.version}, ${f.length()} байт")
         Assert.assertEquals(r.size, f.length())
         Updater.install(rule.activity, f)
-        val i = shadowOf(rule.activity).nextStartedActivity
-        println("INSTALL ${i.data} ${i.type}")
+        Assert.assertEquals(1, rule.activity.packageManager.packageInstaller.mySessions.size)
     }
 }

@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
 
     private fun update() {
         if (!Updater.canInstall(this)) Updater.askPermission(this)
-        else vm.downloadUpdate { Updater.install(this, it) }
+        else vm.installUpdate()
     }
 
     private fun open(url: String) {

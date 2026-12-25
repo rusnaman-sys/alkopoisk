@@ -1,12 +1,16 @@
 package kz.naman.alkopoisk
 
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import kz.naman.alkopoisk.core.Http
 import okhttp3.OkHttpClient
@@ -20,6 +24,8 @@ data class Release(val version: String, val code: Int, val url: String, val size
 /** Обновление в одну кнопку: свежий APK лежит в релизах GitHub, телефон ставит его поверх. */
 object Updater {
     private const val REPO = "rusnaman-sys/alkopoisk"
+    /** Скачать свежий APK браузером, если из приложения не вышло. */
+    const val PAGE = "https://github.com/$REPO/releases/latest/download/alkopoisk.apk"
     private const val API = "https://api.github.com/repos/$REPO/releases/latest"
 
     /** Последний релиз; его тег — v1.0.N, где N — versionCode. */
@@ -62,9 +68,45 @@ object Updater {
     fun askPermission(ctx: Context) =
         ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
 
-    fun install(ctx: Context, file: File) = ctx.startActivity(
-        Intent(Intent.ACTION_VIEW)
-            .setDataAndType(FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file), "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-    )
+    /** Чем закончилась установка: null — ещё идёт, "" — готово, иначе причина. */
+    val installResult = MutableStateFlow<String?>(null)
+
+    /**
+     * Ставим через свою сессию, а не чужим окном: система сообщает итог и причину отказа,
+     * а на Android 12+ может обойтись без окна вовсе.
+     */
+    suspend fun install(ctx: Context, file: File) = withContext(Dispatchers.IO) {
+        installResult.value = null
+        val pi = ctx.packageManager.packageInstaller
+        pi.mySessions.forEach { runCatching { pi.abandonSession(it.sessionId) } } // прошлая зависшая попытка
+        val p = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        p.setAppPackageName(ctx.packageName)
+        p.setSize(file.length())
+        if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        val id = pi.createSession(p)
+        pi.openSession(id).use { s ->
+            s.openWrite("app.apk", 0, file.length()).use { out -> file.inputStream().use { it.copyTo(out) }; s.fsync(out) }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            s.commit(PendingIntent.getBroadcast(ctx, id, Intent(ctx, InstallReceiver::class.java), flags).intentSender)
+        }
+    }
+}
+
+/** Система сообщает сюда, как идёт установка. */
+class InstallReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        when (val st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION") val ask = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                ctx.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            PackageInstaller.STATUS_SUCCESS -> Updater.installResult.value = ""
+            else -> Updater.installResult.value = when (st) {
+                PackageInstaller.STATUS_FAILURE_ABORTED -> "Установка отменена"
+                PackageInstaller.STATUS_FAILURE_BLOCKED -> "Телефон заблокировал установку"
+                PackageInstaller.STATUS_FAILURE_STORAGE -> "Не хватает места"
+                else -> "Не установилось"
+            } + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { " ($it)" } ?: "")
+        }
+    }
 }
