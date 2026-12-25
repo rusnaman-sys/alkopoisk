@@ -1,6 +1,6 @@
 name: Каталог
 on:
-  schedule: [{ cron: "43 22 * * *" }] # 03:43 по Алматы
+  schedule: [{ cron: "43 22 * * *" }] # 03:43 в Алматы
   workflow_dispatch:
   push: { branches: [main], paths: ["catalog/**", "core/**", ".github/workflows/catalog.yml"] }
 permissions: { contents: write }
