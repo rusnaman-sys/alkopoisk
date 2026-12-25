@@ -30,4 +30,16 @@ class AppLiveTest {
         val i = shadowOf(rule.activity).nextStartedActivity
         println("OPEN ${i.action} ${i.data}"); Assert.assertTrue(i.data.toString().startsWith("https://"))
     }
+
+    /** Старая сборка видит свежий релиз и целиком его скачивает. */
+    @Test fun updateFromGithub() = kotlinx.coroutines.runBlocking {
+        Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
+        val r = Updater.check()!!
+        val f = Updater.download(rule.activity, r) {}
+        println("UPDATE ${BuildConfig.VERSION_NAME} -> ${r.version}, ${f.length()} байт")
+        Assert.assertEquals(r.size, f.length())
+        Updater.install(rule.activity, f)
+        val i = shadowOf(rule.activity).nextStartedActivity
+        println("INSTALL ${i.data} ${i.type}")
+    }
 }
