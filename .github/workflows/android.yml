@@ -1,6 +1,6 @@
 name: Android APK
 on:
-  push: { branches: [main], paths-ignore: ["**.md"] }
+  push: { branches: [main], paths-ignore: ["**.md", "catalog/**", ".github/workflows/catalog.yml"] }
   workflow_dispatch:
 permissions: { contents: write }
 jobs:

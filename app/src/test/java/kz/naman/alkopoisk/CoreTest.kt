@@ -18,6 +18,30 @@ class CoreTest {
         val r = Updater.parse("""{"tag_name":"v1.0.12","assets":[{"name":"alkopoisk.apk","size":5,"browser_download_url":"https://x/a.apk"}]}""")!!
         assertEquals(12, r.code); assertEquals("1.0.12", r.version)
     }
+    private fun o(st: String, t: String, u: String, b: String? = null) = Offer(st, t, 1000, null, Text.volume(t), u, null, b)
+    @Test fun sameDrink() {
+        for (t in listOf("Jameson Irish Whiskey 0,7", "Виски Jameson Irish Whiskey 40% (0,7L)", "Jameson Original 4,5 L", "Виски \"Jameson\"", "Виски Jameson 0,7 л. В подарочной упаковке с 2 бокалами"))
+            assertEquals(t, "jameson", Products.key(t))
+        assertEquals(Products.key("Виски Chivas Regal 12 YO 40% (0,5L)"), Products.key("Виски Сhivas Regal 12 Y.O 0.50L")) // русская С
+        assertEquals(Products.key("Виски Jack Daniel’s 0.70L"), Products.key("Виски Jack Daniel`s 40% (0,7L)"))
+        assertNotEquals(Products.key("Виски Jameson Orange 0,7 л."), Products.key("Виски Jameson 0,7 л."))
+        assertNotEquals(Products.key("Виски Glenfiddich 12 0,7"), Products.key("Виски Glenfiddich 15 0,7"))
+        assertNotEquals(Products.key("Пиво Krombacher Pils 0% Glass (0,33L)"), Products.key("Пиво Krombacher Pils 4,8% Can (0,5L)"))
+    }
+    @Test fun grouping() {
+        val g = Products.group(listOf(o("A", "Виски Glenfiddich 15 0,7", "1", "50001"), o("B", "Виски Glenfiddich 15 Y.O. Solera 0.7L", "2", "50001"),
+            o("A", "Вино Арба красное сухое 0,75", "3"), o("B", "Вино Арба белое сухое 0,75", "4")))
+        assertEquals(3, g.size)
+        assertEquals(2, g.first { "15 glenfiddich" in it.keys }.offers.size)
+        assertEquals(g, CatalogJson.products(CatalogJson.products(g)))
+    }
+    @Test fun livePrices() {
+        val old = listOf(o("A", "X 0,7 л", "1"), o("A", "X 1 л", "2"), o("B", "X 0,7 л", "3"))
+        val p = Product("X", setOf("x"), null, old)
+        val s = ProductState(p, old, listOf(StoreStatus("A", "", null), StoreStatus("B", "", null))).merge("A", listOf(old[0].copy(price = 900))).merge("B", null)
+        assertEquals(setOf("1"), s.live); assertEquals(3, s.offers.size); assertEquals(900, s.offers.first { it.url == "1" }.price)
+        assertEquals(listOf(2, -1), s.stores.map { it.found }); assertFalse(s.loading)
+    }
     @Test fun query() {
         val q = Text.parse("виски Джек Дэниэлс 0,7")
         assertEquals(.7, q.volume!!, 0.0)

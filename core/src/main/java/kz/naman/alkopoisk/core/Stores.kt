@@ -8,6 +8,7 @@ import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.parser.Parser
@@ -17,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 data class Offer(
     val store: String, val title: String, val price: Int, val oldPrice: Int?, val volume: Double?,
-    val url: String, val image: String?,
+    val url: String, val image: String?, val barcode: String? = null,
 ) { val perLitre: Int? get() = volume?.takeIf { it > 0 }?.let { (price / it).toInt() } }
 
 /** Страница выдачи; [next] — есть ли смысл просить следующую. */
@@ -30,7 +31,7 @@ abstract class Store(val name: String, val home: String) {
     /** Ссылка, которую можно открыть в браузере. */
     open fun humanUrl(q: String) = searchUrl(q)
 
-    suspend fun search(q: Text.Query): List<Offer> {
+    suspend fun search(q: Text.Query, fits: (Offer) -> Boolean = { Text.matches(it.title, q) }): List<Offer> {
         val found = LinkedHashMap<String, Offer>()
         var ok = false
         var error: IOException? = null
@@ -47,7 +48,7 @@ abstract class Store(val name: String, val home: String) {
             } catch (e: IOException) { error = e }
         }
         if (!ok) throw error ?: IOException("нет ответа")
-        return refine(found.values.filter { Text.matches(it.title, q) })
+        return refine(found.values.filter(fits))
     }
 
     protected fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
@@ -82,7 +83,8 @@ object Xo : Store("XO", "https://newxo.kz") {
     override fun searchUrl(q: String, page: Int) = "$home/search.json?q=${enc(q)}&page_size=100&page=$page"
     override fun humanUrl(q: String) = "$home/search?q=${enc(q)}"
     override fun parse(body: String, url: String): Page {
-        val a = JSONArray(body)
+        // поиск отдаёт массив, раздел каталога — объект с products
+        val a = if (body.trimStart().startsWith("{")) JSONObject(body).getJSONArray("products") else JSONArray(body)
         val out = ArrayList<Offer>()
         for (i in 0 until a.length()) {
             val p = a.getJSONObject(i)
@@ -95,7 +97,7 @@ object Xo : Store("XO", "https://newxo.kz") {
                 val old = v.optString("old_price").toDoubleOrNull()?.toInt()?.takeIf { it > price }
                 val t = clean(p.getString("title") + " " + v.optString("title"))
                 out += Offer(name, t, price, old, Text.volume(t), home + p.getString("url") + if (k > 0) "?variant_id=${v.optLong("id")}" else "",
-                    p.optJSONObject("first_image")?.optString("compact_url"))
+                    p.optJSONObject("first_image")?.optString("compact_url"), v.optString("barcode").takeIf { it.length >= 8 })
             }
         }
         return Page(out, a.length() >= 100)
@@ -113,7 +115,8 @@ object AlmaWine : Store("AlmaWine", "https://almawine.kz") {
             val price = prices.minOrNull() ?: return@mapNotNull null
             val t = clean(a.text())
             val img = c.parent()?.selectFirst("img[data-src]")?.absUrl("data-src")
-            Offer(name, t, price, prices.max().takeIf { it > price }, Text.volume(t), a.absUrl("href"), img)
+            Offer(name, t, price, prices.max().takeIf { it > price }, Text.volume(t), a.absUrl("href"), img,
+                c.selectFirst(".article_block")?.attr("data-value")?.trim()?.takeIf { it.length >= 8 && it.all(Char::isDigit) })
         }
         return Page(offers, "PAGEN_2=" in body)
     }
@@ -137,7 +140,8 @@ object LuxAlco : Store("Lux Alco", "https://luxalcomarket.kz") {
             val a = c.selectFirst("a.productTitle") ?: return@mapNotNull null
             val price = Text.price(c.selectFirst(".priceCart")?.text()) ?: return@mapNotNull null
             val t = clean(a.text())
-            Offer(name, t, price, null, Text.volume(t), a.absUrl("href"), c.selectFirst(".productImg img")?.absUrl("src"))
+            Offer(name, t, price, null, Text.volume(t), a.absUrl("href"), c.selectFirst(".productImg img")?.absUrl("src"),
+                a.attr("href").substringAfterLast('-').takeIf { it.length >= 8 && it.all(Char::isDigit) })
         }
         return Page(o, o.size >= 12)
     }
@@ -193,10 +197,10 @@ object Champagne : Store("Champagne", "https://champagne.kz") {
 object Search {
     val stores = listOf(Xo, AlmaWine, Elitalco, LuxAlco, Alcomag, Champagne)
 
-    suspend fun all(q: Text.Query, onStore: (Store, Result<List<Offer>>) -> Unit) = coroutineScope {
+    suspend fun all(q: Text.Query, fits: (Offer) -> Boolean = { Text.matches(it.title, q) }, onStore: (Store, Result<List<Offer>>) -> Unit) = coroutineScope {
         stores.map { s ->
             async {
-                val r = try { Result.success(s.search(q)) }
+                val r = try { Result.success(s.search(q, fits)) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { Result.failure(e) }
                 onStore(s, r)

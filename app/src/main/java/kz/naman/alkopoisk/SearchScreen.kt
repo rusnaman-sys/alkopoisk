@@ -1,10 +1,10 @@
 package kz.naman.alkopoisk
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,9 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -27,7 +25,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import kz.naman.alkopoisk.core.Category
 import kz.naman.alkopoisk.core.Offer
 
 private val Gold = Color(0xFFE8B04A)
@@ -52,6 +50,7 @@ fun SearchScreen(
     s: UiState, onInput: (String) -> Unit, onSearch: (String) -> Unit, onVolume: (Double?) -> Unit,
     onSort: (Boolean) -> Unit, onForget: (String) -> Unit, open: (String) -> Unit,
     update: UpdateState = UpdateState(), onCheck: () -> Unit = {}, onUpdate: () -> Unit = {},
+    catalog: CatalogState = CatalogState(), onCategory: (Category) -> Unit = {}, onRetryCatalog: () -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     val go = { t: String -> focus.clearFocus(); onSearch(t) }
@@ -66,22 +65,37 @@ fun SearchScreen(
                 keyboardActions = KeyboardActions(onSearch = { go(s.input) }),
             )
             UpdateBanner(update, onUpdate)
-            if (s.query == null) Home(s, go, onForget, update, onCheck) else Results(s, onVolume, onSort, open)
+            if (s.query == null) Home(s, go, onForget, update, onCheck, catalog, onCategory, onRetryCatalog) else Results(s, onVolume, onSort, open)
         }
     }
 }
 
 @Composable
-private fun Home(s: UiState, go: (String) -> Unit, onForget: (String) -> Unit, u: UpdateState, onCheck: () -> Unit) = LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp)) {
+private fun Home(s: UiState, go: (String) -> Unit, onForget: (String) -> Unit, u: UpdateState, onCheck: () -> Unit,
+    c: CatalogState, onCategory: (Category) -> Unit, onRetry: () -> Unit) = LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp)) {
     item {
         Button({ go(s.input) }, Modifier.fillMaxWidth().height(52.dp), enabled = s.input.isNotBlank(), shape = RoundedCornerShape(16.dp)) {
             Text("Найти лучшую цену", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
-        Spacer(Modifier.height(24.dp))
-        Text(if (s.history.isEmpty()) "Напиши напиток по-русски или латиницей. Объём можно добавить сразу." else "Недавно искал", color = Muted)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(20.dp))
+        Text("Каталог", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        c.updated?.let { Text("Обновлён $it", color = Muted, fontSize = 13.sp) }
+        Spacer(Modifier.height(8.dp))
+        if (c.index == null) {
+            if (c.indexError) TextButton(onRetry) { Text("Каталог не загрузился. Повторить") } else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        }
     }
-    items(s.history, key = { it }) { h ->
+    items(c.index?.categories.orEmpty().chunked(2), key = { it[0].id }) { pair ->
+        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pair.forEach { x -> CategoryTile(x, Modifier.weight(1f)) { onCategory(x) } }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    if (s.history.isNotEmpty()) item {
+        Spacer(Modifier.height(16.dp))
+        Text("Недавно искал", color = Muted)
+    }
+    items(s.history, key = { "h:$it" }) { h ->
         Row(Modifier.fillMaxWidth().clickable { go(h) }, verticalAlignment = Alignment.CenterVertically) {
             Text(h, Modifier.weight(1f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             IconButton({ onForget(h) }) { Icon(Icons.Default.Close, "Убрать $h", tint = Muted, modifier = Modifier.size(18.dp)) }
@@ -94,16 +108,6 @@ private fun Home(s: UiState, go: (String) -> Unit, onForget: (String) -> Unit, u
 private fun Results(s: UiState, onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit) = Column {
     if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
     LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (s.volumes.isNotEmpty()) item(key = "filters") {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(s.volume == null, { onVolume(null) }, { Text("Все") })
-                s.volumes.forEach { (v, n) -> FilterChip(s.volume == v, { onVolume(v) }, { Text("${litres(v)} · $n") }) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!s.byLitre, { onSort(false) }, { Text("По цене") })
-                FilterChip(s.byLitre, { onSort(true) }, { Text("По цене за литр") })
-            }
-        }
         if (s.shown.isEmpty()) item(key = "empty") {
             val failed = s.stores.isNotEmpty() && s.stores.all { it.found == -1 }
             Text(
@@ -114,7 +118,7 @@ private fun Results(s: UiState, onVolume: (Double?) -> Unit, onSort: (Boolean) -
                 }, Modifier.padding(vertical = 32.dp), color = Muted, fontSize = 16.sp,
             )
         }
-        itemsIndexedKeyed(s.shown) { i, o -> OfferRow(o, best = i == 0, provisional = s.loading, open) }
+        offers(s.volumes, s.volume, s.byLitre, s.shown, s.loading, onVolume, onSort, open) { null }
         if (!s.loading && s.offers.size > 150) item(key = "wide") {
             Text("Запрос широкий, магазины отдали не весь список. Для точной цены укажи марку.", color = Muted, fontSize = 14.sp)
         }
@@ -122,23 +126,38 @@ private fun Results(s: UiState, onVolume: (Double?) -> Unit, onSort: (Boolean) -
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedKeyed(l: List<Offer>, row: @Composable (Int, Offer) -> Unit) =
-    items(l.size, key = { l[it].url }) { row(it, l[it]) }
+/** Кнопки объёма и сортировки, затем предложения: первое помечено как лучшее. */
+fun LazyListScope.offers(
+    volumes: List<Pair<Double, Int>>, volume: Double?, byLitre: Boolean, shown: List<Offer>, loading: Boolean,
+    onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit, note: (Offer) -> String?,
+) {
+    if (volumes.isNotEmpty()) item(key = "filters") {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(volume == null, { onVolume(null) }, { Text("Все") })
+            volumes.forEach { (v, n) -> FilterChip(volume == v, { onVolume(v) }, { Text("${litres(v)} · $n") }) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!byLitre, { onSort(false) }, { Text("По цене") })
+            FilterChip(byLitre, { onSort(true) }, { Text("По цене за литр") })
+        }
+    }
+    items(shown.size, key = { shown[it].url }) { OfferRow(shown[it], it == 0, loading, open, note(shown[it])) }
+}
 
 @Composable
-private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit) = Surface(
+private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?) = Surface(
     onClick = { open(o.url) }, shape = RoundedCornerShape(16.dp),
     color = if (best) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
     contentColor = MaterialTheme.colorScheme.onBackground,
 ) {
     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(o.image, null, Modifier.size(60.dp, 84.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
+        Photo(o.image, 60.dp, 84.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             if (best) Text(if (provisional) "Пока дешевле всех" else "Лучшая цена", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(o.title, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
-            Text(listOfNotNull(o.store, o.volume?.let(::litres)).joinToString(" · "), color = Muted, fontSize = 13.sp)
+            Text(listOfNotNull(o.store, o.volume?.let(::litres), note).joinToString(" · "), color = Muted, fontSize = 13.sp)
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
@@ -150,7 +169,7 @@ private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (Strin
 }
 
 @Composable
-private fun Stores(l: List<StoreStatus>, open: (String) -> Unit) = Column(Modifier.padding(top = 16.dp)) {
+fun Stores(l: List<StoreStatus>, open: (String) -> Unit) = Column(Modifier.padding(top = 16.dp)) {
     Text("Где искал", color = Muted, fontSize = 14.sp)
     l.forEach { st ->
         Row(Modifier.fillMaxWidth().clickable { open(st.url) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {

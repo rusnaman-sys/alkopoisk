@@ -38,7 +38,7 @@ object Text {
 
     /** Бренды, которые магазины пишут и по-русски, и латиницей: ищем оба варианта. */
     private val pairs = listOf("белуга" to "beluga", "хортица" to "khortytsa", "онегин" to "onegin", "царская" to "tsarskaya", "немирофф" to "nemiroff")
-    private val toLatin = latin + pairs
+    internal val toLatin = latin + pairs
     private val toCyr = pairs.associate { it.second to it.first }
 
     data class Query(val raw: String, val tokens: List<Set<String>>, val volume: Double?, val searches: List<String>)
@@ -50,13 +50,13 @@ object Text {
             // V.S.O.P. и X.O. → vsop, xo
             .replace(Regex("(?<![\\p{L}\\p{N}])((?:\\p{L}\\.){1,}\\p{L})(?![\\p{L}\\p{N}])\\.?")) { it.groupValues[1].replace(".", "") }
 
-    private fun words(s: String) = normalize(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    internal fun words(s: String) = normalize(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 
     private const val NUM = "(\\d{1,3}(?:[.,]\\d{1,3})?)"
-    private val litres = Regex("$NUM\\s*(?:литр[а-я]*|л|l|lt)(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
-    private val millis = Regex("(\\d{2,4})\\s*(?:мл|ml)(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
-    private val bare = Regex("(?<![\\d.,])(0[.,]\\d{1,3})(?![\\d%]|\\s*%)")
-    private val tail = Regex("\\s(1|1[.,]0|1[.,]75|3|4[.,]5)\\s*$")
+    internal val litres = Regex("$NUM\\s*(?:литр[а-я]*|л|l|lt)(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+    internal val millis = Regex("(\\d{2,4})\\s*(?:мл|ml)(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+    internal val bare = Regex("(?<![\\d.,])(0[.,]\\d{1,3})(?![\\d%]|\\s*%)")
+    internal val tail = Regex("\\s(1|1[.,]0|1[.,]75|3|4[.,]5)\\s*$")
 
     fun volume(title: String): Double? {
         millis.find(title)?.let { return it.groupValues[1].toDouble() / 1000 }
