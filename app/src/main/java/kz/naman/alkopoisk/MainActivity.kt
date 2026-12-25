@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         p != null -> ProductScreen(p, { cat.back() }, cat::volume, cat::byLitre, ::open)
                         c.category != null -> CategoryScreen(c, list, { cat.back() }, cat::filter, cat::sort, { cat.open(c.category!!) }, cat::open)
-                        else -> SearchScreen(s, vm::input, vm::search, vm::volume, vm::sort, vm::forget, ::open, u, vm::checkUpdate, ::update, c, cat::open, cat::loadIndex)
+                        else -> SearchScreen(s, vm::input, vm::search, vm::volume, vm::sort, vm::forget, ::open, u, vm::checkUpdate, { u.release?.let { open(it.url) } }, c, cat::open, cat::loadIndex)
                     }
                 }
             }
@@ -47,11 +47,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); vm.checkUpdate() }
-
-    private fun update() {
-        if (!Updater.canInstall(this)) Updater.askPermission(this)
-        else vm.installUpdate()
-    }
 
     private fun open(url: String) {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) { }

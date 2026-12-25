@@ -20,7 +20,8 @@ class AppLiveTest {
         Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
         rule.onNode(hasSetTextAction()).performTextInput("джемесон 0,7")
         rule.onNodeWithText("Найти лучшую цену").performClick()
-        rule.waitUntil(90_000) { Thread.sleep(200); rule.onAllNodesWithText("Лучшая цена").fetchSemanticsNodes().isNotEmpty() }
+        try { rule.waitUntil(60_000) { Thread.sleep(200); rule.onAllNodesWithText("Лучшая цена").fetchSemanticsNodes().isNotEmpty() } }
+        catch (e: Throwable) { println("ЭКРАН: " + rule.onRoot().fetchSemanticsNode().let { n -> texts(n) }); throw e }
         Thread.sleep(4000); rule.waitForIdle()
         val v = rule.activity.window.decorView
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
@@ -31,14 +32,14 @@ class AppLiveTest {
         println("OPEN ${i.action} ${i.data}"); Assert.assertTrue(i.data.toString().startsWith("https://"))
     }
 
-    /** Старая сборка видит свежий релиз и целиком его скачивает. */
+    private fun texts(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+        n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().map { it.text } + n.children.flatMap(::texts)
+
+    /** Старая сборка видит свежий релиз, и ссылка на файл живая. */
     @Test fun updateFromGithub() = kotlinx.coroutines.runBlocking {
         Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
         val r = Updater.check()!!
-        val f = Updater.download(rule.activity, r) {}
-        println("UPDATE ${BuildConfig.VERSION_NAME} -> ${r.version}, ${f.length()} байт")
-        Assert.assertEquals(r.size, f.length())
-        Updater.install(rule.activity, f)
-        Assert.assertEquals(1, rule.activity.packageManager.packageInstaller.mySessions.size)
+        Assert.assertTrue(r.url.startsWith("https://github.com/rusnaman-sys/alkopoisk/") && r.url.endsWith(".apk"))
+        Assert.assertTrue(kz.naman.alkopoisk.core.Http.get(r.url).startsWith("PK"))
     }
 }

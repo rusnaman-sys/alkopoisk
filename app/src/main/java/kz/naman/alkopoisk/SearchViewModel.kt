@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kz.naman.alkopoisk.core.Offer
@@ -45,7 +44,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     val update = _update.asStateFlow()
 
     fun checkUpdate() {
-        if (_update.value.checking || _update.value.progress != null) return
+        if (_update.value.checking) return
         _update.update { it.copy(checking = true, error = null) }
         viewModelScope.launch {
             try {
@@ -54,26 +53,6 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 _update.update { it.copy(checking = false, error = "проверить не удалось") }
-            }
-        }
-    }
-
-    fun installUpdate() {
-        val r = _update.value.release ?: return
-        if (_update.value.progress != null || _update.value.installing) return
-        _update.update { it.copy(slow = false, progress = 0f, error = null) }
-        viewModelScope.launch {
-            try {
-                val f = Updater.download(getApplication(), r) { p -> _update.update { it.copy(progress = p) } }
-                _update.update { it.copy(progress = null, installing = true) }
-                Updater.install(getApplication(), f)
-                // Обычно хватает секунд. Дольше — телефон застрял на проверке, говорим об этом, а не молчим
-                val res = kotlinx.coroutines.withTimeoutOrNull(60_000) { Updater.installResult.first { it != null } }
-                    ?: run { _update.update { it.copy(slow = true) }; Updater.installResult.first { it != null }!! }
-                _update.update { it.copy(installing = false, slow = false, error = res.ifEmpty { null }) }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _update.update { it.copy(progress = null, installing = false, error = (if (it.installing) "Не установилось: " else "Не скачалось: ") + e.message) }
             }
         }
     }

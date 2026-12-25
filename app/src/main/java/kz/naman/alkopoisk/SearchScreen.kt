@@ -64,7 +64,7 @@ fun SearchScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { go(s.input) }),
             )
-            UpdateBanner(update, onUpdate, open)
+            UpdateBanner(update, onUpdate)
             if (s.query == null) Home(s, go, onForget, update, onCheck, catalog, onCategory, onRetryCatalog) else Results(s, onVolume, onSort, open)
         }
     }

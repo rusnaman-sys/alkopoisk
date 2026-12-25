@@ -13,27 +13,21 @@ import androidx.compose.ui.unit.sp
 /** Что сейчас с обновлением. */
 data class UpdateState(
     val release: Release? = null, val checking: Boolean = false, val checked: Boolean = false,
-    val progress: Float? = null, val installing: Boolean = false, val slow: Boolean = false, val error: String? = null,
+    val error: String? = null,
 )
 
 /** Плашка о новой версии. Если её нет, места не занимает. */
 @Composable
-fun UpdateBanner(u: UpdateState, onUpdate: () -> Unit, open: (String) -> Unit) {
+fun UpdateBanner(u: UpdateState, onUpdate: () -> Unit) {
     val r = u.release ?: return
     Surface(Modifier.fillMaxWidth().padding(16.dp, 4.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onBackground) {
-        Column(Modifier.padding(16.dp, 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Вышла версия ${r.version}", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Button(onUpdate, enabled = u.progress == null && !u.installing) { Text(if (u.installing) "Ставлю…" else if (u.progress != null) "Качаю…" else "Обновить") }
+        Row(Modifier.padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Вышла версия ${r.version}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Скачает браузер, потом открой файл", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
-            u.progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(vertical = 6.dp)) }
-            if (u.installing) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
-                Text(if (u.slow) "Телефон долго проверяет файл. Проверь, нет ли окна Play Защиты, или скачай браузером." else "Приложение закроется само. Открой его снова.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            }
-            u.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-            if (u.slow || u.error != null) TextButton({ open(Updater.PAGE) }) { Text("Скачать браузером") }
+            Spacer(Modifier.width(8.dp))
+            Button(onUpdate) { Text("Скачать") }
         }
     }
 }
@@ -49,5 +43,5 @@ fun VersionLine(u: UpdateState, onCheck: () -> Unit) = Row(Modifier.padding(top 
             else -> ""
         }, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
     )
-    TextButton(onCheck, enabled = !u.checking && u.progress == null) { Text(if (u.checking) "Проверяю…" else "Проверить обновление") }
+    TextButton(onCheck, enabled = !u.checking) { Text(if (u.checking) "Проверяю…" else "Проверить обновление") }
 }

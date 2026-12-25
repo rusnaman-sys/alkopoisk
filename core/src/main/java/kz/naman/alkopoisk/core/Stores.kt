@@ -199,7 +199,7 @@ object Search {
 
     suspend fun all(q: Text.Query, fits: (Offer) -> Boolean = { Text.matches(it.title, q) }, onStore: (Store, Result<List<Offer>>) -> Unit) = coroutineScope {
         stores.map { s ->
-            async {
+            async(Dispatchers.IO) {
                 val r = try { kotlinx.coroutines.withTimeoutOrNull(40_000) { Result.success(s.search(q, fits)) } ?: Result.failure(IOException("слишком долго")) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { Result.failure(e) }

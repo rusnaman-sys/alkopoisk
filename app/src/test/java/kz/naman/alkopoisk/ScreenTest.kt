@@ -36,5 +36,5 @@ class ScreenTest {
         shot("results")
     }
     @Test fun home() { show(UiState(input = "jame", history = listOf("Джек Дэниэлс 0.7", "beluga"))); shot("home") }
-    @Test fun update() { show(UiState(history = listOf("beluga")), UpdateState(Release("1.0.7", 7, "", 1), checked = true, installing = true, slow = true)); shot("update") }
+    @Test fun update() { show(UiState(history = listOf("beluga")), UpdateState(Release("1.0.7", 7, ""), checked = true)); shot("update") }
 }
