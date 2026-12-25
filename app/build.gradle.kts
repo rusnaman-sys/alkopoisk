@@ -1,0 +1,50 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+android {
+    namespace = "kz.naman.alkopoisk"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "kz.naman.alkopoisk"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0) + 1
+        versionName = "1.0.$versionCode"
+    }
+    signingConfigs {
+        create("release") {
+            // Ключ зашифрован; пароль хранится в секрете Actions KEY_PASSWORD
+            storeFile = rootProject.file("keystore/release.jks")
+            storePassword = System.getenv("KEY_PASSWORD") ?: ""; keyAlias = "alkopoisk"; keyPassword = storePassword
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true; buildConfig = true }
+    testOptions { unitTests.isReturnDefaultValues = true; unitTests.isIncludeAndroidResources = true }
+}
+tasks.withType<Test> { systemProperty("live", System.getProperty("live") ?: ""); System.getenv("ROBO_REPO")?.let { systemProperty("robolectric.dependency.repo.url", it) }; testLogging.showStandardStreams = true }
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("org.json:json:20240303")
+}
