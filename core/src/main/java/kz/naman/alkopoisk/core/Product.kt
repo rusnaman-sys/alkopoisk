@@ -54,7 +54,7 @@ object Products {
             "шотландский ирландский американский японский купажированный односолодовый солодовый зерновой бурбон bourbon scotch blended irish single malt " +
             "красное белое розовое сухое полусухое полусладкое сладкое игристое брют тихое крепленое столовое светлое темное фильтрованное нефильтрованное пастеризованное " +
             "безалкогольное безалкогольный non alcoholic free alcohol банка фильтр паст пастериз св светл ст жестебанка напиток алкогольный спиртной настойка биттер аперитив арманьяк кальвадос граппа чача мескаль мезкаль абсент самбука " +
-            "original ориджинал gift wooden tub tube aged regal the and with de la le di in of et y л l бут стекло жб can glass bottle шт new"
+            "original ориджинал edition gift wooden tub tube aged regal the and with de la le di in of et y л l бут стекло жб can glass bottle шт new"
         ).split(' ').toSet()
 
     /** Ключ напитка: значимые слова без объёма, крепости, упаковки и порядка. */
