@@ -6,6 +6,8 @@ permissions: { contents: write }
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -15,11 +17,10 @@ jobs:
       - name: Тесты
         run: gradle testDebugUnitTest --no-daemon
       - name: Сборка APK
-        env:
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          gradle assembleRelease --no-daemon
+        if: env.KEY_PASSWORD != ''
+        run: gradle assembleRelease --no-daemon
       - name: Релиз
+        if: env.KEY_PASSWORD != ''
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           V=1.0.$((GITHUB_RUN_NUMBER + 1))
