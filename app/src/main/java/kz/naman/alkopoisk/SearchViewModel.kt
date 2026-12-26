@@ -134,7 +134,9 @@ data class SearchPreview(val image: String?, val volume: Double?, val prices: Li
 // Не выдаём разные марки или разные объёмы по широкому запросу за один товар.
 internal fun searchPreview(s: UiState): SearchPreview? {
     val first = s.shown.minByOrNull { it.price } ?: return null
-    if (first.volume == null || s.shown.any { it.volume != first.volume || !it.title.equals(first.title, true) && Products.key(it.title) != Products.key(first.title) }) return null
+    if (first.volume == null || s.shown.any { it.volume != first.volume }) return null
+    val key = Products.key(first.title)
+    if (key.isBlank() || s.shown.any { Products.key(it.title) != key }) return null
     if (Products.group(s.shown).size != 1) return null
     val rows = s.shown.sortedBy { it.price }.distinctBy { it.store }.take(3)
     return SearchPreview(rows.firstNotNullOfOrNull { it.image }, first.volume, rows.map { it.store to it.price })

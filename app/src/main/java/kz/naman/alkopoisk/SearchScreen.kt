@@ -6,7 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -130,7 +133,7 @@ fun SearchScreen(
                         }
                     }
                 }
-                item { VersionLine(update, onCheck) }
+                item { if (BuildConfig.DEBUG) Text("AlkoGo · тестовая версия", Modifier.padding(16.dp), color = Muted) else VersionLine(update, onCheck) }
             }
             Row(Modifier.padding(8.dp).fillMaxWidth().background(Color(0xFF2C1B14), RoundedCornerShape(36.dp)).padding(5.dp)) {
                 val count = cart.counts.values.sum()
