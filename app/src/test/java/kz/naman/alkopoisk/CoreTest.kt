@@ -113,6 +113,11 @@ class CoreTest {
         assertEquals("""[{"qty":3,"url":"A\/Виски Jameson 0,7 л"}]""".replace("\\/", "/"), Checkout.items(l).replace("\\/", "/"))
         val r = FillResult.parse(org.json.JSONObject.quote("""{"ok":["a"],"bad":["b"],"error":null,"why":[]}"""))!!
         assertEquals(setOf("a"), r.ok); assertEquals(setOf("b"), r.bad); assertNull(r.error); assertNull(FillResult.parse("null"))
+        val q = FillResult.parse(org.json.JSONObject.quote("""{"ok":[],"bad":[],"qty":[{"url":"c","want":3,"got":2}],"ask":1,"unsure":true,"error":null}"""))!!
+        assertEquals(mapOf("c" to 2), q.qty); assertEquals(1, q.ask); assertTrue(q.unsure)
+        val home = "https://newxo.kz/"
+        assertTrue(trusted("https://newxo.kz/cart_items", home)); assertTrue(trusted("https://www.newxo.kz/", home))
+        for (u in listOf("https://evil-newxo.kz/", "http://newxo.kz/", "https://newxo.kz.evil.com/", "https://evil.com/?newxo.kz", "about:blank", null)) assertFalse("$u", trusted(u, home))
     }
     @Test fun query() {
         val q = Text.parse("виски Джек Дэниэлс 0,7")

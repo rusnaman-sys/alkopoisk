@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Копируем только список и историю поиска. Входы в магазины с телефона не уходят -->
+<data-extraction-rules>
+    <cloud-backup><include domain="file" path="cart.json" /><include domain="sharedpref" path="app.xml" /></cloud-backup>
+    <device-transfer><include domain="file" path="cart.json" /><include domain="sharedpref" path="app.xml" /></device-transfer>
+</data-extraction-rules>

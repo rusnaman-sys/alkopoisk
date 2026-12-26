@@ -23,4 +23,14 @@ class CartStoreTest {
         c.clear()
         assertEquals(0, CartViewModel(app).state.value.count)
     }
+
+    /** Заказ оформлен, но один напиток магазин не принял: он остаётся в списке. */
+    @Test fun keepsWhatStoreRefused() {
+        val c = CartViewModel(ApplicationProvider.getApplicationContext())
+        for (u in listOf("a", "b")) c.add(Offer("XO", "Виски $u 0,7 л", 100, null, .7, u, null), emptyList())
+        c.add(Offer("Elitalco", "Водка c 0,5 л", 100, null, .5, "c", null), emptyList())
+        c.checkout("XO"); c.checkoutDone(true, setOf("b"))
+        assertEquals(listOf("b", "c"), c.state.value.items.map { it.url })
+        c.clear()
+    }
 }
