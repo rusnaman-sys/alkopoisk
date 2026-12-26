@@ -53,7 +53,7 @@ abstract class Store(val name: String, val home: String) {
         return found.values.toList().also { syrups = System.currentTimeMillis() to it }
     }
 
-    suspend fun search(q: Text.Query, fits: (Offer) -> Boolean = { Text.matches(it.title, q) }): List<Offer> {
+    open suspend fun search(q: Text.Query, fits: (Offer) -> Boolean = { Text.matches(it.title, q) }): List<Offer> {
         if (q.syrup) return syrups().filter(fits)
         val found = LinkedHashMap<String, Offer>()
         var ok = false
@@ -324,7 +324,7 @@ object Coffeemag : Store("Coffeemag", "https://coffeemag.kz") {
 }
 
 object Search {
-    val stores = listOf(Xo, AlmaWine, Elitalco, LuxAlco, Alcomag, Champagne, Magnum)
+    val stores = listOf(Xo, AlmaWine, Elitalco, LuxAlco, Alcomag, Champagne, Magnum, Toimart)
 
     /** Сиропы есть не везде, зато есть в кофейных магазинах. */
     val syrupStores = listOf(Elitalco, Xo, LuxAlco, Coffeemag, RoyalFarfor, CoffeeHub, Magnum)

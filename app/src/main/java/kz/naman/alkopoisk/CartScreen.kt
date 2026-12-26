@@ -93,6 +93,10 @@ fun CartScreen(
                         Text("Оформить в $store", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
                     // Kaspi — банк: корзину там за человека не собираем, открываем сам товар с выбранным продавцом
+                    if (store == kz.naman.alkopoisk.core.Toimart.name) {
+                        Text("Цены Instashop на Кунаева могут отличаться от цен в магазине. Доставка не включена.", color = muted, fontSize = 13.sp)
+                        l.forEach { i -> TextButton({ open(i.url) }) { Text("Открыть в Instashop · " + i.product.name) } }
+                    }
                     if (store == Magnum.name) {
                         Text("Магнум продаёт через Kaspi. Открой каждый напиток и добавь в корзину там.", Modifier.padding(top = 10.dp), color = muted, fontSize = 13.sp)
                         l.forEach { i ->

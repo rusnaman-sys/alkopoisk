@@ -325,7 +325,7 @@ private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (Strin
                 Text(o.title, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(3.dp))
                 Text(listOfNotNull(o.store, o.volume?.let(::litres), note).joinToString(" · "), color = Muted, fontSize = 13.sp)
-                Text(if (o.store == Magnum.name) "Открыть в Kaspi" else "На сайт", Modifier.clip(RoundedCornerShape(8.dp)).clickable { open(o.url) }.padding(top = 11.dp, bottom = 11.dp, end = 16.dp),
+                Text(when (o.store) { Magnum.name -> "Открыть в Kaspi"; kz.naman.alkopoisk.core.Toimart.name -> "Instashop · Кунаева"; else -> "На сайт" }, Modifier.clip(RoundedCornerShape(8.dp)).clickable { open(o.url) }.padding(top = 11.dp, bottom = 11.dp, end = 16.dp),
                     color = Gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.width(10.dp))
