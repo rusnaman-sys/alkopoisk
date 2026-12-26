@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:label="Алкопоиск" android:icon="@mipmap/ic_launcher"
+    <application android:label="AlkoGo" android:icon="@mipmap/alkogo"
         android:allowBackup="true" android:usesCleartextTraffic="false"
         android:fullBackupContent="@xml/backup_old" android:dataExtractionRules="@xml/backup" android:supportsRtl="false" android:theme="@style/Theme.App">
         <activity android:name=".MainActivity" android:exported="true"

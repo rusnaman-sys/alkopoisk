@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (Magnum.browser == null) Magnum.browser = KaspiBrowser(application)::get
         val t = android.graphics.Color.TRANSPARENT
-        enableEdgeToEdge(SystemBarStyle.dark(t), SystemBarStyle.dark(t))
+        enableEdgeToEdge(SystemBarStyle.light(t, t), SystemBarStyle.light(t, t))
         setContent {
             val s by vm.state.collectAsStateWithLifecycle()
             val u by vm.update.collectAsStateWithLifecycle()
@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
             AppTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val p = c.product
-                    val bar = k.items.isNotEmpty() && !k.open && !WindowInsets.isImeVisible
+                    val bar = (s.query != null || c.category != null || p != null) && k.items.isNotEmpty() && !k.open && !WindowInsets.isImeVisible
                     Column {
                     Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars) else Modifier.weight(1f)) { when {
                         k.checkout != null -> CheckoutScreen(k.checkout!!, k.items.filter { it.offer.store == k.checkout }, cart::checkoutDone)
@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
                         p != null -> ProductScreen(p, { cat.back() }, cat::volume, cat::byLitre, ::open, CartActions(k.counts, { cart.add(it, p.offers, p.product) }, cart::change))
                         c.category != null -> CategoryScreen(c, list, { cat.back() }, cat::filter, cat::sort, { cat.open(c.category!!) }, cat::open)
                         else -> SearchScreen(s, vm::input, vm::search, vm::volume, vm::sort, vm::forget, ::open, u, vm::checkUpdate, { u.release?.let { open(it.url) } }, c, cat::open, cat::loadIndex,
-                            CartActions(k.counts, { cart.add(it, s.offers) }, cart::change))
+                            CartActions(k.counts, { cart.add(it, s.offers) }, cart::change), onList = cart::open, onStar = vm::star)
                     } }
                     if (bar) CartBar(k, cart::open)
                     }
