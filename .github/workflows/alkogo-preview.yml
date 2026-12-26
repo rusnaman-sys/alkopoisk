@@ -1,0 +1,27 @@
+name: AlkoGo preview
+on:
+  push:
+    branches: [feature/alkogo-37]
+    paths: ['app/**']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14" }
+      - run: gradle testDebugUnitTest assembleDebug --no-daemon
+        env: { ROBO_REPO: "https://maven-central.storage-download.googleapis.com/maven2" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlkoGo-preview
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/shots/*.png
+          retention-days: 7
