@@ -1,0 +1,13 @@
+name: Toimart storefront check
+on:
+  push:
+    branches: [toimart-check]
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          pip install -q beautifulsoup4 requests
+          python tools/check_toimart.py
