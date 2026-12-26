@@ -1,6 +1,11 @@
 package kz.naman.alkopoisk
 
 import android.app.Application
+import org.json.JSONArray
+import org.json.JSONObject
+import kz.naman.alkopoisk.core.Products
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,6 +31,8 @@ data class UiState(
     val volumeTouched: Boolean = false,
     val byLitre: Boolean = false,
     val history: List<String> = emptyList(),
+    val stars: Set<String> = emptySet(),
+    val previews: Map<String, SearchPreview> = emptyMap(),
 ) {
     val loading get() = stores.any { it.found == null }
     val volume: Double? = if (volumeTouched) pickedVolume else Search.commonVolume(offers)
@@ -36,7 +43,7 @@ data class UiState(
 
 class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("app", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(UiState(history = prefs.getString("history", "").orEmpty().split('\n').filter { it.isNotBlank() }))
+    private val _state = MutableStateFlow(UiState(stars = prefs.getStringSet("stars", emptySet()).orEmpty().toSet(), previews = readPreviews(prefs.getString("previews", null)), history = prefs.getString("history", "").orEmpty().split('\n').filter { it.isNotBlank() }))
     val state = _state.asStateFlow()
     private var job: Job? = null
 
@@ -60,12 +67,34 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     fun input(s: String) = _state.update { it.copy(input = s) }
     fun volume(v: Double?) = _state.update { it.copy(pickedVolume = v, volumeTouched = true) }
     fun sort(byLitre: Boolean) = _state.update { it.copy(byLitre = byLitre) }
-    fun home() { job?.cancel(); _state.update { UiState(history = it.history) } }
+    fun home() { job?.cancel(); _state.update { UiState(history = it.history, stars = it.stars, previews = it.previews) } }
+    fun star(query: String) {
+        val old = _state.value.stars
+        val next = if (query in old) old - query else old + query
+        prefs.edit().putStringSet("stars", next).apply()
+        _state.update { it.copy(stars = next) }
+        savePreviews()
+    }
+
+    private fun savePreviews() {
+        val s = _state.value
+        val kept = s.previews.filterKeys { it in s.history || it in s.stars }
+        _state.update { it.copy(previews = kept) }
+        val json = JSONObject()
+        kept.forEach { (key, p) ->
+            val rows = JSONArray()
+            p.prices.forEach { (store, price) -> rows.put(JSONArray().put(store).put(price)) }
+            json.put(key, JSONObject().put("image", p.image.orEmpty()).put("volume", p.volume).put("prices", rows))
+        }
+        prefs.edit().putString("previews", json.toString()).apply()
+    }
+
     fun forget(s: String) = saveHistory(_state.value.history - s)
 
     private fun saveHistory(h: List<String>) {
         prefs.edit().putString("history", h.joinToString("\n")).apply()
         _state.update { it.copy(history = h) }
+        savePreviews()
     }
 
     fun search(text: String = _state.value.input) {
@@ -75,8 +104,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         saveHistory((listOf(q.raw) + _state.value.history.filter { !it.equals(q.raw, true) }).take(15))
         _state.update {
             UiState(q.raw, q.raw, emptyList(), Search.storesFor(q).map { s -> StoreStatus(s.name, s.humanUrl(q.searches.first()), null) },
-                q.volume, q.volume != null, it.byLitre, it.history)
+                q.volume, q.volume != null, it.byLitre, it.history, it.stars, it.previews)
         }
+        _state.update { it.copy(previews = it.previews - q.raw) }
+        savePreviews()
         job = viewModelScope.launch {
             Search.all(q) { store, r ->
                 _state.update { st ->
@@ -88,6 +119,35 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Просили 0.7, а такого объёма нет ни у кого — показываем всё, а не пустой экран
             _state.update { if (q.volume != null && it.pickedVolume == q.volume && it.shown.isEmpty()) it.copy(pickedVolume = null) else it }
+            val snapshot = _state.value
+            val preview = withContext(Dispatchers.Default) { searchPreview(snapshot) }
+            if (preview != null) {
+                _state.update { it.copy(previews = it.previews + (q.raw to preview)) }
+                savePreviews()
+            }
         }
     }
 }
+
+data class SearchPreview(val image: String?, val volume: Double?, val prices: List<Pair<String, Int>>)
+
+// Не выдаём разные марки или разные объёмы по широкому запросу за один товар.
+internal fun searchPreview(s: UiState): SearchPreview? {
+    val first = s.shown.minByOrNull { it.price } ?: return null
+    if (first.volume == null || s.shown.any { it.volume != first.volume }) return null
+    val key = Products.key(first.title)
+    if (key.isBlank() || s.shown.any { Products.key(it.title) != key }) return null
+    if (Products.group(s.shown).size != 1) return null
+    val rows = s.shown.sortedBy { it.price }.distinctBy { it.store }.take(3)
+    return SearchPreview(rows.firstNotNullOfOrNull { it.image }, first.volume, rows.map { it.store to it.price })
+}
+
+internal fun readPreviews(raw: String?): Map<String, SearchPreview> = runCatching {
+    val json = JSONObject(raw ?: "{}")
+    json.keys().asSequence().associateWith { key ->
+        val obj = json.getJSONObject(key)
+        val a = obj.getJSONArray("prices")
+        SearchPreview(obj.optString("image").ifBlank { null }, obj.optDouble("volume").takeIf { it.isFinite() },
+            List(a.length()) { i -> a.getJSONArray(i).let { it.getString(0) to it.getInt(1) } })
+    }
+}.getOrDefault(emptyMap())

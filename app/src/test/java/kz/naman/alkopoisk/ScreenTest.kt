@@ -3,6 +3,8 @@ package kz.naman.alkopoisk
 import android.graphics.Bitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import kz.naman.alkopoisk.core.CatalogIndex
+import kz.naman.alkopoisk.core.Category
 import kz.naman.alkopoisk.core.Offer
 import kz.naman.alkopoisk.core.Product
 import kz.naman.alkopoisk.core.Products
@@ -58,6 +60,45 @@ class ScreenTest {
         rule.onNodeWithText("Kaspi: Jameson", substring = true).performClick()
         assertEquals(listOf("https://kaspi.kz/shop/p/10229"), opened)
     }
+    @Test fun alkogoShelfAndNavigation() {
+        val cats = listOf("whisky" to "Виски", "wine" to "Вино", "vodka" to "Водка",
+            "sparkling" to "Игристое", "beer" to "Пиво", "syrup" to "Сиропы")
+            .map { (id, title) -> Category(id, title, 2, null) }
+        val catalog = CatalogState(index = CatalogIndex("2026-12-26T10:00:00Z", cats))
+        val q = "Jameson"
+        val s = UiState(history = listOf(q), stars = setOf(q), previews = mapOf(
+            q to SearchPreview(null, .7, listOf("XO.kz" to 8990, "Magnum" to 9490, "AlmaWine" to 9990))))
+        val actions = mutableListOf<String>()
+        rule.setContent {
+            AppTheme {
+                SearchScreen(s, {}, { actions += it }, {}, {}, {}, {}, catalog = catalog,
+                    onCategory = { actions += it.id }, onList = { actions += "cart" },
+                    onStar = { actions += "star" })
+            }
+        }
+        rule.onNodeWithContentDescription("AlkoGo. Твой алконавигатор").assertExists()
+        shot("alkogo")
+        rule.onNodeWithContentDescription("Виски").performClick()
+        rule.onNodeWithText("Избранное").performClick()
+        rule.onNodeWithText(q).performClick()
+        rule.onNodeWithContentDescription("Убрать из избранного").performClick()
+        rule.onNodeWithText("Список").performClick()
+        rule.onNodeWithText("Поиск").performClick()
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        assertEquals(listOf("whisky", q, "star", "cart"), actions)
+    }
+
+    @Test fun previewUsesOneProductAndBestPricePerStore() {
+        val a = o("A", "Jameson Original", 9900, null, .7, "a")
+        val b = a.copy(store = "B", price = 9000, url = "b")
+        val c = a.copy(price = 9800, url = "c")
+        val s = UiState(offers = listOf(a, b, c), volumeTouched = true)
+        assertEquals(listOf("B" to 9000, "A" to 9800), searchPreview(s)?.prices)
+        org.junit.Assert.assertNull(searchPreview(s.copy(offers = listOf(a, b.copy(volume = 1.0)))))
+        org.junit.Assert.assertNull(searchPreview(s.copy(offers = listOf(a, b.copy(title = "Gordon's Gin")))))
+        org.junit.Assert.assertTrue(readPreviews("invalid").isEmpty())
+    }
+
     @Test fun home() { show(UiState(input = "jame", history = listOf("Джек Дэниэлс 0.7", "beluga"))); shot("home") }
     @Test fun update() { show(UiState(history = listOf("beluga")), UpdateState(Release("1.0.7", 7, ""), checked = true)); shot("update") }
 }
