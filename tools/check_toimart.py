@@ -3,9 +3,21 @@ u="https://wolt.com/ru/kaz/almaty/venue/toimart-rozybakiev/items/menucategory-19
 r=requests.get(u,timeout=30)
 print('RESULT',r.status_code,r.url,len(r.content))
 s=bs4.BeautifulSoup(r.content,'html.parser')
-print(s.title,[(x.get('id'),x.get('type'),len(x.text)) for x in s.select('script') if len(x.text)>1000][:10])
-print([(a.get('href').split('/')[-1],a.get_text(strip=True)[:35]) for a in s.select('a[href*="menucategory"]') if re.search("виск|водк|напит|вино|вин[ао]|пиво|ликер|вермут|текил|конья|алког|ром|шампан|настой|джин",a.text,re.I)][:50])
-print('items',len(s.select('a[href*="itemid"]')))
-for a in s.select('a[href*="itemid"]')[:1]:
- print(str(a)[:2500])
-print([(a.get('href','')[-90:],a.text[:30]) for a in s.select('a[href]')[-12:]])
+import json
+print([(a['href'].split('/')[-1],a.text) for a in s.select('a[href*="menucategory-19"],a[href*="menucategory-18"]')][:17])
+j=json.loads(s.select('script[type="application/json"]')[-1].string)
+seen=set()
+def walk(o,path):
+ if isinstance(o,dict):
+  if 'price' in o and 'price' not in seen:
+   seen.add('price')
+   print('PRICE',path,str(o)[:1900])
+  for k,v in o.items():
+   if type(v)==list and len(v)>25 and k not in seen:
+    seen.add(k)
+    print(path,k,len(v),str(v[0])[:200])
+   walk(v,path+'/'+k)
+ if type(o)==list:
+  for v in o:walk(v,path+'[]')
+walk(j,'')
+print(str(s.select('script[type="application/json"]')[-1])[:280])
