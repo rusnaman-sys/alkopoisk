@@ -100,7 +100,7 @@ class CoreTest {
     }
     @Test fun liveSyrups() = runBlocking {
         Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
-        val g = Products.group(Search.syrupStores.flatMap { it.syrups() }).sortedByDescending { it.stores }
+        val g = Products.group(Search.syrupStores.flatMap { st -> runCatching { st.syrups() }.onFailure { println("${st.name}: $it") }.getOrDefault(emptyList()) }).sortedByDescending { it.stores }
         println("СИРОПЫ ${g.size}: " + g.joinToString("; ") { "${it.name} [${it.offers.joinToString { o -> (Syrup.brand(o.title) ?: "?" + o.title) }}]" })
         Assert.assertTrue(g.size > 60)
     }

@@ -22,20 +22,29 @@ import java.util.Locale
 class CatalogRepo(private val dir: File) {
     private val base = "https://raw.githubusercontent.com/rusnaman-sys/alkopoisk/catalog/"
 
-    suspend fun index(): CatalogIndex = CatalogJson.index(get("index"))
-    suspend fun products(id: String): List<Product> = get(id).let { withContext(Dispatchers.Default) { CatalogJson.products(it) } }
+    /** Каталог, сохранённый на телефоне: его показываем сразу, не дожидаясь сети. */
+    suspend fun savedIndex(): CatalogIndex? = withContext(Dispatchers.IO) { runCatching { CatalogJson.index(File(dir, "index.json").readText()) }.getOrNull() }
 
-    private suspend fun get(name: String): String = withContext(Dispatchers.IO) {
-        val f = File(dir, "$name.json")
-        if (f.exists() && System.currentTimeMillis() - f.lastModified() < FRESH) return@withContext f.readText()
-        try {
-            Http.get("$base$name.json").also { dir.mkdirs(); val t = File(dir, "$name.tmp"); t.writeText(it); t.renameTo(f) }
+    suspend fun freshIndex(): CatalogIndex = withContext(Dispatchers.IO) {
+        val s = Http.get("${base}index.json?t=${System.currentTimeMillis() / 60_000}")
+        CatalogJson.index(s).also { save("index.json", s) }
+    }
+
+    /** Раздел качаем заново, только если каталог с тех пор пересобрали ([at] — время сборки). */
+    suspend fun products(id: String, at: String): List<Product> = withContext(Dispatchers.IO) {
+        val f = File(dir, "$id.json"); val mark = File(dir, "$id.at")
+        val text = if (f.exists() && mark.exists() && mark.readText() == at) f.readText() else try {
+            Http.get("$base$id.json?t=${java.net.URLEncoder.encode(at, "UTF-8")}").also { save("$id.json", it); save("$id.at", at) }
         } catch (e: java.io.IOException) {
             if (f.exists()) f.readText() else throw e // без связи показываем сохранённый
         }
+        CatalogJson.products(text)
     }
 
-    private companion object { const val FRESH = 3 * 3600_000L }
+    private fun save(name: String, text: String) {
+        dir.mkdirs()
+        val t = File(dir, "$name.tmp"); t.writeText(text); t.renameTo(File(dir, name))
+    }
 }
 
 enum class ListSort(val title: String) { Popular("Где больше магазинов"), Cheap("Дешевле"), Name("По имени") }
@@ -79,14 +88,17 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
     private var listJob: Job? = null
     private var liveJob: Job? = null
 
-    init { loadIndex() }
+    private var indexJob: Job? = null
 
+    /** При каждом открытии приложения: сначала сохранённый каталог, затем проверяем, нет ли нового. */
     fun loadIndex() {
+        if (indexJob?.isActive == true) return
         _state.update { it.copy(indexError = false) }
-        viewModelScope.launch {
-            try { val i = repo.index(); _state.update { it.copy(index = i) } }
+        indexJob = viewModelScope.launch {
+            if (_state.value.index == null) repo.savedIndex()?.let { i -> _state.update { it.copy(index = i) } }
+            try { val i = repo.freshIndex(); _state.update { it.copy(index = i) } }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _state.update { it.copy(indexError = true) } }
+            catch (e: Exception) { _state.update { it.copy(indexError = it.index == null) } }
         }
     }
 
@@ -95,7 +107,7 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(category = c, rows = null, listError = false, filter = "") }
         listJob = viewModelScope.launch {
             try {
-                val p = repo.products(c.id)
+                val p = repo.products(c.id, _state.value.index?.at.orEmpty())
                 val rows = withContext(Dispatchers.Default) {
                     p.map { x -> val v = Search.commonVolume(x.offers); ListRow(x, v, x.offers.filter { v == null || it.volume == v }.minOf { it.price }) }
                 }

@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); vm.checkUpdate() }
+    override fun onStart() { super.onStart(); vm.checkUpdate(); cat.loadIndex() }
 
     private fun share(text: String) =
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))

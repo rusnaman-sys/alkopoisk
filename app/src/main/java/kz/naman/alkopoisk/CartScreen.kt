@@ -42,13 +42,16 @@ fun QtyControl(n: Int, onAdd: () -> Unit, onChange: (Int) -> Unit) {
 
 /** Полоса внизу всех экранов, пока в корзине что-то есть. */
 @Composable
-fun CartBar(c: CartState, onOpen: () -> Unit) = Surface(onOpen, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-    Row(Modifier.navigationBarsPadding().padding(20.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.ShoppingCart, null)
-        Spacer(Modifier.width(12.dp))
-        Text("Корзина · ${c.count}", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Text(money(c.total), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+fun CartBar(c: CartState, onOpen: () -> Unit) = Column {
+    Surface(onOpen, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+        Row(Modifier.padding(20.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.ShoppingCart, null)
+            Spacer(Modifier.width(12.dp))
+            Text("Корзина · ${c.count}", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(money(c.total), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
     }
+    Spacer(Modifier.navigationBarsPadding()) // под кнопками телефона остаётся тёмный фон, иначе их не видно
 }
 
 @Composable

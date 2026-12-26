@@ -39,4 +39,24 @@ class CatalogLiveTest {
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         await("Каталог")
     }
+
+    /** На телефоне лежит старый каталог без сиропов, но при запуске раздел всё равно появляется. */
+    @Test fun staleCatalogRefreshes() = kotlinx.coroutines.runBlocking {
+        Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
+        val dir = File("build/tmp/stale").apply { deleteRecursively(); mkdirs() }
+        File(dir, "index.json").writeText("""{"at":"2026-12-26T02:47:14Z","sections":[{"id":"whisky","t":"Виски","n":1}]}""")
+        File(dir, "syrup.json").writeText("[]"); File(dir, "syrup.at").writeText("старый")
+        val r = CatalogRepo(dir)
+        Assert.assertEquals(1, r.savedIndex()!!.categories.size)
+        val i = r.freshIndex(); Assert.assertTrue(i.categories.any { it.id == "syrup" })
+        Assert.assertTrue(r.products("syrup", i.at).size > 100)
+        Assert.assertEquals(i, r.savedIndex())
+    }
+
+    @Test fun syrupTile() {
+        Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
+        await("Виски"); rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Сиропы")); shot("tile")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Сиропы")) // плашка обновления могла сдвинуть список
+        rule.onNodeWithText("Сиропы").performClick(); await("Карамель"); shot("syrups")
+    }
 }
