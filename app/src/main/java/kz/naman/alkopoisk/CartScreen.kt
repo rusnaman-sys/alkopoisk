@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.naman.alkopoisk.core.Magnum
 import kz.naman.alkopoisk.core.Offer
 
 /** Что строка предложения знает о корзине. */
@@ -57,7 +58,7 @@ fun CartBar(c: CartState, onOpen: () -> Unit) = Column {
 @Composable
 fun CartScreen(
     c: CartState, onBack: () -> Unit, onChange: (String, Int) -> Unit, onPick: (List<String>) -> Unit, onClear: () -> Unit,
-    onRefresh: () -> Unit, onShare: () -> Unit, open: (String) -> Unit, onCheckout: (String) -> Unit = {},
+    onRefresh: () -> Unit, onShare: () -> Unit, open: (String) -> Unit, onCheckout: (String) -> Unit = {}, onOrdered: (String) -> Unit = {},
 ) = Column(Modifier.safeDrawingPadding()) {
     var ask by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -89,6 +90,16 @@ fun CartScreen(
                     l.forEach { i -> ItemRow(i, c, onChange, { u -> onPick(c.items.map { if (it.url == i.url) u else it.url }) }, open) }
                     if (Checkout.of(store) != null) Button({ onCheckout(store) }, Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp), shape = RoundedCornerShape(14.dp)) {
                         Text("Оформить в $store", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    // Kaspi — банк: корзину там за человека не собираем, открываем сам товар с выбранным продавцом
+                    if (store == Magnum.name) {
+                        Text("Магнум продаёт через Kaspi. Открой каждый напиток и добавь в корзину там.", Modifier.padding(top = 10.dp), color = muted, fontSize = 13.sp)
+                        l.forEach { i ->
+                            Button({ open(i.url) }, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
+                                Text(if (l.size == 1) "Открыть в Kaspi" else "Kaspi: ${i.product.name}, ${i.qty} шт.", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        TextButton({ onOrdered(store) }) { Text("Заказал, убрать из списка") }
                     }
                 }
             }

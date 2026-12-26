@@ -65,10 +65,18 @@ private suspend fun crawl(): Map<String, List<Offer>> = coroutineScope {
         { s -> s.elit.flatMap { c -> pages(Elitalco, 90) { "${Elitalco.home}/ru/catalog/$c/" + if (it > 1) "?page=$it" else "" } } },
         { s -> s.lux.flatMap { c -> pages(LuxAlco, 90) { "${LuxAlco.home}/shop/$c" + if (it > 1) "?page=$it" else "" } } },
         { s -> champagne(s) },
-        { s -> if (s.id != SYRUP) emptyList() else Search.syrupStores.flatMap { st -> try { st.syrups() } catch (e: Exception) { System.err.println("${st.name} сиропы: $e"); emptyList() } } },
+        { s -> if (s.id != SYRUP) emptyList() else (Search.syrupStores - Magnum).flatMap { st -> try { st.syrups() } catch (e: Exception) { System.err.println("${st.name} сиропы: $e"); emptyList() } } },
     )
     val parts = jobs.map { j -> async { sections.associate { it.id to j(it) } } }.awaitAll()
     sections.associate { s -> s.id to parts.flatMap { it[s.id]!! }.distinctBy { it.url } }
+}
+
+/** Магнум собирает tools/magnum.py раньше этой программы; старше трёх дней не берём, лучше без цены, чем с неверной. */
+private fun magnum(f: File): Map<String, List<Offer>> {
+    if (!f.exists()) return emptyMap()
+    val j = JSONObject(f.readText())
+    if (java.time.Duration.between(Instant.parse(j.getString("at")), Instant.now()).toDays() >= 3) { System.err.println("Magnum: данные устарели"); return emptyMap() }
+    return sections.associate { s -> s.id to (j.optJSONArray(s.id) ?: JSONArray()).mapNotNull { Magnum.offer(it as JSONObject) }.filter { s.id != SYRUP || Syrup.isSyrup(it.title) } }
 }
 
 /** Объёмы Champagne есть только на карточках. Известные помним, новых за раз берём не больше [budget]. */
@@ -89,8 +97,10 @@ fun main(a: Array<String>) = runBlocking {
     val known = HashMap<String, Double>()
     if (volFile.exists()) JSONObject(volFile.readText()).let { j -> j.keys().forEach { known[it] = j.getDouble(it) } }
     val raw = a.getOrNull(2)?.let(::File)
-    val all: Map<String, List<Offer>> = if (raw?.exists() == true) JSONObject(raw.readText()).let { j -> sections.associate { s -> s.id to j.getJSONArray(s.id).map { CatalogJson.offer(it as JSONObject) } } }
+    val found: Map<String, List<Offer>> = if (raw?.exists() == true) JSONObject(raw.readText()).let { j -> sections.associate { s -> s.id to j.getJSONArray(s.id).map { CatalogJson.offer(it as JSONObject) } } }
     else crawl().also { m -> raw?.writeText(JSONObject().apply { m.forEach { (k, v) -> put(k, JSONArray(v.map { CatalogJson.offer(it) })) } }.toString()) }
+    val mag = magnum(File(out, "magnum.json"))
+    val all = found.mapValues { (k, v) -> v + mag[k].orEmpty() }
     volumes(all, known, a.getOrNull(1)?.toInt() ?: 400)
     volFile.writeText(JSONObject(known as Map<*, *>).toString())
 

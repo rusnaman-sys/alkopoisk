@@ -122,12 +122,14 @@ class CartViewModel(app: Application) : AndroidViewModel(app) {
 
     fun checkout(store: String) = _state.update { it.copy(checkout = store) }
 
-    /** Вернулись из магазина. [ordered] — заказ оформлен, его напитки больше не нужны. */
-    fun checkoutDone(ordered: Boolean) {
+    /** Вернулись из магазина. [done] — заказ оформлен, его напитки больше не нужны. */
+    fun checkoutDone(done: Boolean) {
         val s = _state.value.checkout
         _state.update { it.copy(checkout = null) }
-        if (ordered && s != null) edit { l -> l.filter { it.offer.store != s } }
+        if (done && s != null) ordered(s)
     }
+
+    fun ordered(store: String) = edit { l -> l.filter { it.offer.store != store } }
 
     /** Открыли корзину: цены могли устареть, проверяем каждую позицию вживую. */
     fun open() {

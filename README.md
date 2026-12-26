@@ -5,6 +5,7 @@ Android-приложение: ищет напиток в интернет-маг
 - `app/CartViewModel.kt`: корзина, варианты «дешевле всего» и «всё в одном магазине»
 - `core/Syrup.kt`: сиропы, сравниваются по вкусу, а не по марке; магазины для них в `Search.syrupStores`
 - `app/src/main/assets/cart.js`: собирает корзину на сайте магазина его же запросами; `CheckoutScreen.kt` показывает сайт и ждёт итог
+- Магнум продаёт через Kaspi: `core/resources/kaspi.js` читает цены на открытой странице, в приложении её держит `KaspiBrowser.kt`, для каталога `tools/magnum.py` (раз в сутки, по правилам robots.txt)
 - `core/Text.kt`: разбор запроса (объём, русские названия брендов) и сверка с названием товара
 - `core/Stores.kt`: магазины; новый магазин = ещё один `object : Store` и строка в `Search.stores`
 - Проверка на живых сайтах: `gradle testDebugUnitTest -Dlive="jameson;absolut 0.7"`

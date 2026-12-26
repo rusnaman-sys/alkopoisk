@@ -27,7 +27,11 @@ data class Page(val offers: List<Offer>, val next: Boolean)
 abstract class Store(val name: String, val home: String) {
     abstract fun searchUrl(q: String, page: Int = 1): String
     abstract fun parse(body: String, url: String): Page
+    /** Как получить страницу. По умолчанию обычный запрос. */
+    protected open suspend fun load(url: String): String = Http.get(url)
     open suspend fun refine(offers: List<Offer>): List<Offer> = offers
+    /** Выдача дополняется непохожими товарами: страница без подходящих означает, что дальше их нет. */
+    protected open val ranked = false
     /** Ссылка, которую можно открыть в браузере. */
     open fun humanUrl(q: String) = searchUrl(q)
 
@@ -41,7 +45,7 @@ abstract class Store(val name: String, val home: String) {
         val found = LinkedHashMap<String, Offer>()
         for (p in 1..12) {
             val u = syrupUrl(p) ?: break
-            val got = try { parse(Http.get(u), u).offers } catch (e: IOException) { if (p == 1) throw e else break }
+            val got = try { parse(load(u), u).offers } catch (e: IOException) { if (p == 1) throw e else break }
             val n = found.size
             got.filter { Syrup.isSyrup(it.title) }.forEach { found.putIfAbsent(it.url, it) }
             if (got.isEmpty() || (found.size == n && p > 1)) break
@@ -58,11 +62,11 @@ abstract class Store(val name: String, val home: String) {
             try {
                 for (p in 1..MAX_PAGES) {
                     val u = searchUrl(s, p)
-                    val page = parse(Http.get(u), u)
+                    val page = parse(load(u), u)
                     ok = true
                     val before = found.size
                     page.offers.forEach { found.putIfAbsent(it.url, it) }
-                    if (!page.next || found.size == before) break
+                    if (!page.next || found.size == before || (ranked && page.offers.none(fits))) break
                 }
             } catch (e: IOException) { error = e }
         }
@@ -233,6 +237,78 @@ class SatuStore(name: String, home: String, private val group: String) : Store(n
 val CoffeeHub = SatuStore("Coffee Hub", "https://coffeehub.kz", "g8857002-siropy-barinoff")
 val RoyalFarfor = SatuStore("Royal Farfor", "https://royal-farfor.kz", "g8903116-siropy-1883-maison")
 
+/**
+ * Магнум продаёт алкоголь через Kaspi. Цены там подгружает сама страница, поэтому читаем их браузером:
+ * в приложении это невидимый WebView ([browser]), в ночном каталоге tools/magnum.py.
+ */
+object Magnum : Store("Magnum", "https://kaspi.kz") {
+    /** Выполняет kaspi.js на открытой странице Kaspi для адреса списка и отдаёт его ответ. */
+    @Volatile var browser: (suspend (String) -> String)? = null
+    val script: String by lazy { Magnum::class.java.getResource("/kaspi.js")!!.readText() }
+
+    private const val WHERE = ":availableInZones:Magnum_ZONE1"
+    private const val WHO = ":allMerchants:Magnum"
+    private fun api(q: String, text: String, page: Int) = "/yml/product-view/pl/results?page=${page - 1}&q=${enc(q)}&text=${enc(text)}&sort=relevance&ui=d&i=-1&c=750000000"
+
+    override val ranked = true
+    override fun searchUrl(q: String, page: Int) = api("$WHERE:category:Alcohol$WHO", q, page)
+    override fun syrupUrl(page: Int) = api("$WHERE:category:Syrups and toppings$WHO", "", page)
+    override fun humanUrl(q: String) = "$home/shop/search/?text=${enc(q)}&q=${enc(WHERE + WHO)}&c=750000000"
+    override suspend fun load(url: String) = (browser ?: throw IOException("нужен браузер"))(url)
+
+    override fun parse(body: String, url: String): Page {
+        val j = JSONObject(body)
+        if (j.has("error")) throw IOException(j.optString("error"))
+        val a = j.getJSONArray("items")
+        return Page((0 until a.length()).mapNotNull { offer(a.getJSONObject(it)) }, j.optInt("n") >= 12)
+    }
+
+    /** Когда у Магнума товара нет, Kaspi подставляет других продавцов: их цены нам не нужны. */
+    fun offer(x: JSONObject): Offer? {
+        if (!x.optString("m").equals(name, true) || x.optInt("s", 1) <= 0) return null
+        val price = x.optDouble("p").takeIf { it > 0 }?.toInt() ?: return null
+        val t = tidy(clean(x.getString("t")))
+        return Offer(name, t, price, x.optDouble("o").takeIf { it > price }?.toInt(), Text.volume(t), "$home/shop${x.getString("u")}&m=Magnum", x.optString("i").takeIf { it.startsWith("http") })
+    }
+
+    private fun re(s: String) = Regex(s, RegexOption.IGNORE_CASE)
+    private val strong = re("^(?:виски|ром|джин|текила|коньяк|бренди|ликер|вермут|абсент)")
+    /** «со вкусом ванили, карамели и дуба»: у крепкого это описание. У водки и пива вкус — сам напиток, там не трогаем. */
+    private val notes = re(",?\\s*(?<!\\p{L})(?:(?:со? )?(?:[\\p{L}-]+ )?(?:вкусом|вкус|нотами)|с пряностями|с можжевельником|с ванилью)(?!\\p{L})[^\\d%]*")
+    private val mild = re(",?\\s*(?:с )?(?:мягк\\p{L}*|фруктов\\p{L}*|пшеничн\\p{L}*|дымн\\p{L}*|ягодн\\p{L}*|орехов\\p{L}*)\\s+вкус(?:ом|а)?(?!\\p{L})|со вкусом (?:фруктов|игристого)")
+    private val aged = re(
+        "(?:с )?выдерж\\p{L}*|(?:в )?дубовых бочках|из-под бурбона(?: и хереса)?|из американского дуба|обожженные бочки|холодн\\p{L}* фильтраци\\p{L}*|" +
+            "классификация|из винограда|из белых сортов винограда|18 месяцев|(?<![\\p{L}\\d])[1-4] (?:года?|лет)(?!\\p{L})|(?<!\\p{L})(?:трех|пяти)летний")
+    private val country = re(",\\s*(?:Казахстан|Шотландия|Ирландия|США|Великобритания|Испания|Италия|Франция|Армения|Германия|Молдавия|Халиско)(?!\\p{L})|(?<!\\p{L})(?:Шотландия|США|из Казахстана|Украины|(?:Казахстан|Армения(?=\\s*\\d)(?<!Старая Армения)|из Халиско|Халиско|Ирландия|Испания|Италия|Франция|Южная Корея|Молдавия)(?=\\s*(?:,|\\d|$)))(?!\\p{L})")
+    private val filler = re("(?<!\\p{L})(?:солод|солодовый|бурбон|фруктов\\p{L}+|дымный|пряный|однозерновой|YO(?=\\s*(?:,|\\d|$))|классическ\\p{L}+|зернов\\p{L}+|ржан\\p{L}+|мягк\\p{L}+|легкая|органическая|прозрачный|аньехо|марочный|десертн\\p{L}+|травяной|ароматизированный|десертное|столовое|сортовое|лагерное|ячменное)(?!\\p{L})")
+    private val shade = re("(?<!\\p{L})(?:белый|золотой|черный|голубой|можжевельник|кардамон|земляника)(?!\\p{L})")
+
+    private val SOJU = listOf("соджу" to "Soju", "(?:со вкусом )?слив\\p{L}+" to "Plum", "персик" to "Peach", "вишня" to "Cherry", "грейпфрут" to "Grapefruit", "клубника" to "Strawberry", "виноград" to "Grape", "лимон" to "Lemon")
+    private val SAME = listOf("Absolut Оригинальная" to "Absolut", "Jack Daniels медовый" to "Jack Daniels Honey", "Finlandia клюква" to "Finlandia Cranberry", "Finlandia лайм" to "Finlandia Lime",
+        "Regal Regal" to "Regal", "Крем-ликер" to "", "APEROL Aperitivo" to "Aperol", "Pernod Ricard Malibu" to "Malibu", "Ballantine's Finest BTB" to "Ballantine's Finest")
+
+    /** На Kaspi в название дописывают характеристики («холодная фильтрация, 3 года»). Без них название такое же, как у других. */
+    fun tidy(title: String): String {
+        var t = title.replace('`', '\'').replace(Regex("(\\d+)-летн\\p{L}+"), "$1 лет")
+        if (Syrup.isSyrup(t)) return t
+        val spiced = re("Havana|Jerry").containsMatchIn(t) // здесь «пряный» отличает один ром от другого
+        t = t.replace(mild, " ")
+        if (strong.containsMatchIn(t)) t = t.replace(notes, " ")
+        if (re("^(?:ром|джин)").containsMatchIn(t)) t = t.replace(shade, " ")
+        // «5 звезд, выдержка 5 лет» и «VSOP 8 лет» — одно и то же дважды
+        re("(\\d+) звезд").find(t)?.let { m -> t = t.replace(Regex("(?<!\\d)${m.groupValues[1]} лет(?!\\p{L})"), " ") }
+        if (re("^(?:коньяк|бренди).*(?<!\\p{L})(?:vs|vsop|x\\.?o)(?!\\p{L})").containsMatchIn(t) && !re("арарат|ararat").containsMatchIn(t)) t = t.replace(Regex("\\d+ лет(?!\\p{L})"), " ")
+        t = t.replace(aged, " ").replace(country, " ").replace(if (spiced) re("аньехо|ароматизированный") else filler, " ")
+        if (re("Хортиця|Morosha").containsMatchIn(t)) t = t.replace(re("особая"), " ")
+        if (t.startsWith("Вермут", true)) t = t.replace(re("(?<!\\p{L})(?:сладкий|сухой)(?!\\p{L})|-?цитрусовый|из белых виноградных сортов|из белого винограда"), " ")
+        if (re("арарат|ararat|bacchus").containsMatchIn(t)) t = t.replace(re("арарат"), "Ararat").replace(re("(?<!\\p{L})(?:reserve|extra)(?!\\p{L})"), " ").replace(re("(\\d) звезд\\p{L}*"), "$1 лет")
+        if (re("jinro|sakura").containsMatchIn(t)) SOJU.forEach { (ru, en) -> t = t.replace(re(ru), en) }
+        t = t.replace(Regex("\\s+"), " ")
+        for ((ru, en) in SAME) t = t.replace(ru, en, true)
+        return t.replace(Regex("\\s+"), " ").replace(Regex("\\s+,"), ",").replace(Regex(",(?:\\s*,)+"), ",").replace(Regex("^(\\p{L}+),"), "$1").trim(' ', ',')
+    }
+}
+
 object Coffeemag : Store("Coffeemag", "https://coffeemag.kz") {
     override fun searchUrl(q: String, page: Int) = syrupUrl(page)
     override fun syrupUrl(page: Int) = "$home/siropi---toppingi---pjure/siropi/" + if (page > 1) "?page=$page" else ""
@@ -248,10 +324,10 @@ object Coffeemag : Store("Coffeemag", "https://coffeemag.kz") {
 }
 
 object Search {
-    val stores = listOf(Xo, AlmaWine, Elitalco, LuxAlco, Alcomag, Champagne)
+    val stores = listOf(Xo, AlmaWine, Elitalco, LuxAlco, Alcomag, Champagne, Magnum)
 
     /** Сиропы есть не везде, зато есть в кофейных магазинах. */
-    val syrupStores = listOf(Elitalco, Xo, LuxAlco, Coffeemag, RoyalFarfor, CoffeeHub)
+    val syrupStores = listOf(Elitalco, Xo, LuxAlco, Coffeemag, RoyalFarfor, CoffeeHub, Magnum)
     fun storesFor(q: Text.Query): List<Store> = if (q.syrup) syrupStores else stores
 
     suspend fun all(q: Text.Query, fits: (Offer) -> Boolean = { Text.matches(it.title, q) }, onStore: (Store, Result<List<Offer>>) -> Unit) = coroutineScope {

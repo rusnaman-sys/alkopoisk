@@ -14,7 +14,7 @@ object Syrup {
     private val brands = listOf(
         "Monin" to "monin|монин", "1883" to "1883|routin|рутин", "Barline" to "barline|барлайн", "Barinoff" to "barinoff?|баринофф?",
         "Esko Bar" to "esko|эско", "Vedrenne" to "vedrenne|ведрен", "Barbados" to "barbados|барбадос", "Spoom" to "spoom|спум",
-        "The Maple Treat" to "maple treat", "Домашний погребок" to "погребок",
+        "Add Sweety" to "add sweety", "Дары Памира" to "дары памира", "The Maple Treat" to "maple treat", "Домашний погребок" to "погребок",
     ).map { it.first to Regex(it.second, RegexOption.IGNORE_CASE) }
 
     fun brand(t: String): String? = brands.firstOrNull { it.second.containsMatchIn(oneScript(t)) }?.first
@@ -36,7 +36,8 @@ object Syrup {
         Тыквенный пирог=тыквенн\p{L}* пирог|pumpkin pie
         Пряная тыква=прян\p{L}* тыкв|pumpkin spice
         Пряный манго=прян\p{L}* манго|spicy mango
-        Манго-маракуйя=манго[- ]маракуй
+        Манго-маракуйя=манго[-, ]+маракуй
+        Киви-лайм=киви[-, ]+лайм
         Белый персик=бел\p{L}* персик|white peach
         Цветок вишни=цвет\p{L}* вишн|cherry blossom
         Розовый грейпфрут=розов\p{L}* грейп|pink grapefruit

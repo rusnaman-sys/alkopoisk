@@ -79,8 +79,28 @@ class CoreTest {
         assertEquals(1, Products.group(l).size)
         assertEquals(listOf("L", "E"), Cart.add(emptyList(), l[0], l)[0].choices.map { it.store }) // чужую марку не подсовываем
     }
+    @Test fun magnum() {
+        fun x(t: String, m: String = "Magnum", stock: Int = 1) = """{"t":"$t","p":10229,"o":14069,"u":"/p/x-1/?c=750000000","m":"$m","s":$stock}"""
+        val p = Magnum.parse("""{"n":12,"items":[${x("Виски купажированный Jameson Irish Whiskey, холодная фильтрация, 3 года 40%, 0.7 л")},${x("Виски Lagavulin 16 YO", "XO")},${x("Водка Absolut", stock = 0)}]}""", "")
+        assertTrue(p.next)
+        val o = p.offers.single() // чужой продавец и пустой склад отброшены
+        assertEquals(0.7, o.volume!!, 0.0); assertEquals(14069, o.oldPrice)
+        assertEquals("https://kaspi.kz/shop/p/x-1/?c=750000000&m=Magnum", o.url)
+        assertEquals(Products.key("Виски Jameson 0,7 л"), Products.key(o.title))
+        for ((kaspi, other) in listOf(
+            "Виски купажированный Chivas Regal, 12-летний, холодная фильтрация 40%, 0.7 л" to "Виски Chivas Regal 12 Y.O 0,7",
+            "Виски купажированный Chivas Regal, 18 лет 40%, 0.7 л" to "Виски Chivas Regal 18 Y.O 0,7",
+            "Виски бурбон выдержкой 3 года, США Jack Daniels 40%, 1 л" to "Виски Jack Daniel's 1 л",
+            "Коньяк Арарат Наири 20 лет reserve Армения 40%, 0.5 л" to "Коньяк Ararat Наири 20 лет 0,5 л",
+            "Ром выдержанный 4 года Bacardi Carta Negra со вкусом пряностей 40%, 0.7 л" to "Ром Bacardi Carta Negra 0,7",
+        )) assertEquals(Products.key(other), Products.key(Magnum.tidy(kaspi)))
+        assertTrue("сливы" in Magnum.tidy("Пиво Umami со вкусом сливы 4%, 0.5 л")) // у пива вкус — это сам напиток
+        assertTrue(runCatching { Magnum.parse("""{"error":"HTTP 403"}""", "") }.isFailure)
+        assertTrue("alkoKaspi" in Magnum.script)
+    }
+
     @Test fun checkout() {
-        for (s in Search.stores + Search.syrupStores) assertNotNull(s.name, Checkout.of(s.name)) // у каждого магазина есть «Оформить»
+        for (s in (Search.stores + Search.syrupStores).toSet() - Magnum) assertNotNull(s.name, Checkout.of(s.name)) // у каждого магазина есть «Оформить»
         val l = Cart.change(Cart.add(emptyList(), x("A", "Виски Jameson 0,7 л", 100), emptyList()), "A/Виски Jameson 0,7 л", 2)
         assertEquals("""[{"qty":3,"url":"A\/Виски Jameson 0,7 л"}]""".replace("\\/", "/"), Checkout.items(l).replace("\\/", "/"))
         val r = FillResult.parse(org.json.JSONObject.quote("""{"ok":["a"],"bad":["b"],"error":null,"why":[]}"""))!!

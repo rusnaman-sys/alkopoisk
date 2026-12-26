@@ -63,7 +63,7 @@ data class FillResult(val ok: Set<String>, val bad: Set<String>, val error: Stri
     }
 }
 
-private suspend fun WebView.js(code: String): String? = suspendCancellableCoroutine { c -> evaluateJavascript(code) { if (c.isActive) c.resume(it) } }
+internal suspend fun WebView.js(code: String): String? = suspendCancellableCoroutine { c -> evaluateJavascript(code) { if (c.isActive) c.resume(it) } }
 
 /** Ждём, пока страница нужного сайта прочитана целиком; картинки и счётчики не ждём. */
 private suspend fun WebView.ready(home: String): Boolean = withTimeoutOrNull(45_000) {

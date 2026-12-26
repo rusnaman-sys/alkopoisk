@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import kz.naman.alkopoisk.core.Offer
+import kz.naman.alkopoisk.core.Product
+import kz.naman.alkopoisk.core.Products
+import org.junit.Assert.assertEquals
 import org.junit.*
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,6 +37,14 @@ class ScreenTest {
             listOf(StoreStatus("XO", "", 3), StoreStatus("Elitalco", "", 1), StoreStatus("Alcomag", "", 2), StoreStatus("Lux Alco", "", -1), StoreStatus("Champagne", "", 0))))
         rule.onNodeWithText("Лучшая цена").assertExists(); rule.onNodeWithText("Виски Jameson 50 мл.").assertDoesNotExist()
         shot("results")
+    }
+    @Test fun magnumCart() {
+        fun item(t: String, p: Int, q: Int) = o("Magnum", t, p, null, 0.7, "https://kaspi.kz/shop/p/$p").let { CartItem(Product(Products.name(t), setOf(Products.key(t)), null, listOf(it)), 0.7, it.url, q) }
+        val opened = ArrayList<String>()
+        rule.setContent { AppTheme { androidx.compose.material3.Surface { CartScreen(CartState(listOf(item("Виски купажированный Jameson 40%, 0.7 л", 10229, 1), item("Ликер Aperol 11%, 0.7 л", 7990, 2))), {}, { _, _ -> }, {}, {}, {}, {}, { opened += it }) } } }
+        shot("magnum-cart")
+        rule.onNodeWithText("Kaspi: Jameson", substring = true).performClick()
+        assertEquals(listOf("https://kaspi.kz/shop/p/10229"), opened)
     }
     @Test fun home() { show(UiState(input = "jame", history = listOf("Джек Дэниэлс 0.7", "beluga"))); shot("home") }
     @Test fun update() { show(UiState(history = listOf("beluga")), UpdateState(Release("1.0.7", 7, ""), checked = true)); shot("update") }
