@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -146,8 +147,11 @@ private fun PlanCard(title: String, sub: String, p: Plan, now: List<String>, onP
 @Composable
 private fun ItemRow(i: CartItem, c: CartState, onChange: (String, Int) -> Unit, onStore: (String) -> Unit, open: (String) -> Unit) = Column(Modifier.padding(top = 12.dp)) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.clickable { open(i.url) }, verticalAlignment = Alignment.CenterVertically) {
-        Photo(i.offer.image ?: i.product.image, 44.dp, 62.dp)
+    var big by rememberSaveable { mutableStateOf(false) }
+    val image = i.offer.image ?: i.product.image
+    if (big) PhotoViewer(i.offer, image, open, { big = false }) { QtyControl(i.qty, {}) { onChange(i.url, it) } }
+    Row(Modifier.clickable { big = true }, verticalAlignment = Alignment.CenterVertically) {
+        Photo(image, 44.dp, 62.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(i.offer.title, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)

@@ -28,6 +28,14 @@ class AppLiveTest {
         rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
         File("build/shots").mkdirs(); File("build/shots/live.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         rule.onNodeWithText("Лучшая цена").performClick()
+        rule.waitUntil(30_000) { Thread.sleep(200); org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().isEmpty() } // большое фото загрузилось
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView.let { v ->
+            val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
+            java.io.File("build/shots/photo.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        rule.onNodeWithContentDescription("Закрыть фото").performClick()
+        rule.onAllNodesWithText("На сайт")[0].performClick()
         val i = shadowOf(rule.activity).nextStartedActivity
         println("OPEN ${i.action} ${i.data}"); Assert.assertTrue(i.data.toString().startsWith("https://"))
     }

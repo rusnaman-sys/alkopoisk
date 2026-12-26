@@ -99,6 +99,14 @@ class CoreTest {
         assertTrue("alkoKaspi" in Magnum.script)
     }
 
+    @Test fun photos() {
+        assertEquals("https://cdn.insales-shop.ru/images/products/1/5/9/compact_transparent-x_1.jpg".replace("compact_", ""), bigPhoto("https://cdn.insales-shop.ru/images/products/1/5/9/compact_transparent-x_1.jpg"))
+        assertEquals("https://elitclub.kz/upload/images/2_04.jpg", bigPhoto("https://elitclub.kz/upload/images/small/2_04.jpg"))
+        assertEquals("https://coffeemag.kz/image/data/item-3227-500x500.jpg", bigPhoto("https://coffeemag.kz/image/cache/data/item-3227-500x500-400x400.jpg"))
+        assertEquals("https://images.satu.kz/215811980_sirop-1883.jpg", bigPhoto("https://images.satu.kz/215811980_w300_h300_sirop-1883.jpg"))
+        assertEquals("https://resources.cdn-kaspi.kz/a.bin?format=gallery-large", bigPhoto("https://resources.cdn-kaspi.kz/a.bin?format=preview-medium"))
+    }
+
     @Test fun checkout() {
         for (s in (Search.stores + Search.syrupStores).toSet() - Magnum) assertNotNull(s.name, Checkout.of(s.name)) // у каждого магазина есть «Оформить»
         val l = Cart.change(Cart.add(emptyList(), x("A", "Виски Jameson 0,7 л", 100), emptyList()), "A/Виски Jameson 0,7 л", 2)

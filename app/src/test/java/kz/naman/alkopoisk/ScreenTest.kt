@@ -38,6 +38,18 @@ class ScreenTest {
         rule.onNodeWithText("Лучшая цена").assertExists(); rule.onNodeWithText("Виски Jameson 50 мл.").assertDoesNotExist()
         shot("results")
     }
+    @Test fun photo() {
+        val opened = ArrayList<String>()
+        val x = o("XO", "Виски Jameson 0,7 л.", 10825, null, 0.7, "https://newxo.kz/product/jameson").copy(image = "https://cdn.insales-shop.ru/images/products/1/2/3/compact_a_b.jpg")
+        rule.setContent { AppTheme { SearchScreen(UiState("j", "j", listOf(x)), {}, {}, {}, {}, {}, { opened += it }) } }
+        shot("row")
+        rule.onNodeWithText("Виски Jameson 0,7 л.").performClick()
+        rule.onNodeWithText("Открыть на сайте XO").assertExists(); assertEquals(emptyList<String>(), opened) // нажатие на карточку на сайт не уводит
+        rule.onNodeWithText("Открыть на сайте XO").performClick()
+        rule.onNodeWithContentDescription("Закрыть фото").performClick(); rule.onNodeWithText("Открыть на сайте XO").assertDoesNotExist()
+        rule.onNodeWithText("На сайт").performClick()
+        assertEquals(listOf(x.url, x.url), opened)
+    }
     @Test fun magnumCart() {
         fun item(t: String, p: Int, q: Int) = o("Magnum", t, p, null, 0.7, "https://kaspi.kz/shop/p/$p").let { CartItem(Product(Products.name(t), setOf(Products.key(t)), null, listOf(it)), 0.7, it.url, q) }
         val opened = ArrayList<String>()

@@ -14,9 +14,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kz.naman.alkopoisk.core.Category
+import kz.naman.alkopoisk.core.Magnum
 import kz.naman.alkopoisk.core.Offer
 
 private val Gold = Color(0xFFE8B04A)
@@ -146,27 +149,34 @@ fun LazyListScope.offers(
 }
 
 @Composable
-private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?, cart: CartActions) = Surface(
-    onClick = { open(o.url) }, shape = RoundedCornerShape(16.dp),
-    color = if (best) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-    contentColor = MaterialTheme.colorScheme.onBackground,
-) {
-    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Photo(o.image, 60.dp, 84.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            if (best) Text(if (provisional) "Пока дешевле всех" else "Лучшая цена", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(o.title, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(3.dp))
-            Text(listOfNotNull(o.store, o.volume?.let(::litres), note).joinToString(" · "), color = Muted, fontSize = 13.sp)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(money(o.price), fontSize = if (best) 21.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            o.oldPrice?.let { Text(money(it), color = Muted, fontSize = 13.sp, textDecoration = TextDecoration.LineThrough, maxLines = 1) }
-            o.perLitre?.let { Text(money(it) + "/л", color = Muted, fontSize = 12.sp, maxLines = 1) }
-            Spacer(Modifier.height(6.dp))
-            QtyControl(cart.counts[o.url] ?: 0, { cart.add(o) }) { cart.change(o.url, it) }
+private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?, cart: CartActions) {
+    var big by rememberSaveable { mutableStateOf(false) }
+    val qty = @Composable { QtyControl(cart.counts[o.url] ?: 0, { cart.add(o) }) { cart.change(o.url, it) } }
+    if (big) PhotoViewer(o, o.image, open, { big = false }, qty)
+    Surface(
+        onClick = { big = true }, shape = RoundedCornerShape(16.dp),
+        color = if (best) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Photo(o.image, 60.dp, 84.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                if (best) Text(if (provisional) "Пока дешевле всех" else "Лучшая цена", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(o.title, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                Text(listOfNotNull(o.store, o.volume?.let(::litres), note).joinToString(" · "), color = Muted, fontSize = 13.sp)
+                Text(if (o.store == Magnum.name) "Открыть в Kaspi" else "На сайт", Modifier.clip(RoundedCornerShape(8.dp)).clickable { open(o.url) }.padding(top = 11.dp, bottom = 11.dp, end = 16.dp),
+                    color = Gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(money(o.price), fontSize = if (best) 21.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                o.oldPrice?.let { Text(money(it), color = Muted, fontSize = 13.sp, textDecoration = TextDecoration.LineThrough, maxLines = 1) }
+                o.perLitre?.let { Text(money(it) + "/л", color = Muted, fontSize = 12.sp, maxLines = 1) }
+                Spacer(Modifier.height(6.dp))
+                qty()
+            }
         }
     }
 }
