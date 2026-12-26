@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.FocusRequester
@@ -91,8 +91,9 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     var saved by rememberSaveable { mutableStateOf(false) }
     BackHandler(saved && s.query == null) { saved = false }
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFFF9EF),
-        Color(0xFFFFE2C8), Color(0xFFFFF8F1), Color(0xFFFFF5EB)))).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(
+        0f to Color(0xFFFEF9EF), .19f to Color(0xFFFEF9EF), .36f to Color(0xFFFFE6D1),
+        .57f to Color(0xFFFFF8F1), 1f to Color(0xFFFFF5EB))).safeDrawingPadding()) {
         if (s.query != null) {
             Box(Modifier.padding(12.dp, 8.dp)) { input() }
             UpdateBanner(update, onUpdate)
@@ -137,7 +138,7 @@ fun SearchScreen(
             }
             Row(Modifier.padding(8.dp).fillMaxWidth().background(Color(0xFF2C1B14), RoundedCornerShape(36.dp)).padding(5.dp)) {
                 val count = cart.counts.values.sum()
-                val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.Favorite, Icons.Default.List)
+                val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.Favorite, Icons.AutoMirrored.Filled.List)
                 listOf("Главная", "Поиск", "Избранное", if (count > 0) "Список · $count" else "Список").forEachIndexed { i, title ->
                     val selected = i == if (saved) 2 else 0
                     val tint = if (selected) Ink else Color.White
@@ -148,7 +149,10 @@ fun SearchScreen(
                                 saved = i == 2
                                 scope.launch {
                                     list.scrollToItem(0)
-                                    if (i == 1) { request.requestFocus(); keyboard?.show() }
+                                    if (i == 1 && list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0) {
+                                        request.requestFocus()
+                                        keyboard?.show()
+                                    }
                                 }
                             }
                         }.heightIn(min = 50.dp).padding(vertical = 4.dp),
@@ -162,7 +166,7 @@ fun SearchScreen(
     }
 }
 
-private val glasses = linkedMapOf("whisky" to R.drawable.glass_0, "wine" to R.drawable.glass_1,
+internal val glasses = linkedMapOf("whisky" to R.drawable.glass_0, "wine" to R.drawable.glass_1,
     "vodka" to R.drawable.glass_2, "sparkling" to R.drawable.glass_3, "beer" to R.drawable.glass_4)
 
 @Composable
@@ -171,9 +175,13 @@ private fun DrinkShelf(c: CatalogState, open: (Category) -> Unit, retry: () -> U
     if (sections.isNullOrEmpty()) {
         if (c.indexError || sections != null) TextButton(retry) { Text("Каталог не загрузился. Повторить") }
         else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
-        return
     }
-    val sorted = sections.sortedBy { glasses.keys.indexOf(it.id).let { n -> if (n < 0) 5 else n } }
+    // При первом запуске полка доступна ещё до ответа сервера.
+    val defaults = listOf("Виски", "Вино", "Водка", "Игристое и шампанское", "Пиво")
+    val available = sections.orEmpty().ifEmpty {
+        glasses.keys.mapIndexed { i, id -> Category(id, defaults[i], 0, null) }
+    }
+    val sorted = available.sortedBy { glasses.keys.indexOf(it.id).let { n -> if (n < 0) 5 else n } }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         val unit = (maxWidth / 5).coerceAtLeast(62.dp)
         Box(Modifier.fillMaxWidth().padding(top = 68.dp).height(14.dp).background(Brush.verticalGradient(
