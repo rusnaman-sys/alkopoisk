@@ -27,7 +27,11 @@ val sections = listOf(
     s("liqueur", "Ликёры и настойки", "liqueur nastoyka absinthe", "krepkiy_alkogol/liker krepkiy_alkogol/nastoyki krepkiy_alkogol/bitter krepkiy_alkogol/ledyanoy_jagermeister", "liqueur bitter absent sambuka", "liker", "ликер биттер"),
     s("vermouth", "Вермут и аперитив", "vermouth", "slaboalkogolnye_napitki/vermut slaboalkogolnye_napitki/aperitiv", "aperitive", "", "вермут аперитив"),
     s("brandy", "Бренди и другое", "brendi armanyak kalvados chacha", "krepkiy_alkogol/brendi krepkiy_alkogol/armanyak krepkiy_alkogol/kalvados krepkiy_alkogol/grappa krepkiy_alkogol/chacha", "brandy armagnac calvados grappa chacha pisko", "", "бренди арманьяк кальвадос граппа"),
+    s(SYRUP, "Сиропы", "", "", ""),
 )
+
+/** Сиропы собираются иначе: у каждого магазина один раздел, а среди магазинов есть кофейные. */
+private const val SYRUP = "syrup"
 
 private const val PAUSE = 350L
 
@@ -61,6 +65,7 @@ private suspend fun crawl(): Map<String, List<Offer>> = coroutineScope {
         { s -> s.elit.flatMap { c -> pages(Elitalco, 90) { "${Elitalco.home}/ru/catalog/$c/" + if (it > 1) "?page=$it" else "" } } },
         { s -> s.lux.flatMap { c -> pages(LuxAlco, 90) { "${LuxAlco.home}/shop/$c" + if (it > 1) "?page=$it" else "" } } },
         { s -> champagne(s) },
+        { s -> if (s.id != SYRUP) emptyList() else Search.syrupStores.flatMap { st -> try { st.syrups() } catch (e: Exception) { System.err.println("${st.name} сиропы: $e"); emptyList() } } },
     )
     val parts = jobs.map { j -> async { sections.associate { it.id to j(it) } } }.awaitAll()
     sections.associate { s -> s.id to parts.flatMap { it[s.id]!! }.distinctBy { it.url } }

@@ -42,7 +42,7 @@ object Text {
     internal val toLatin = latin + pairs
     private val toCyr = pairs.associate { it.second to it.first }
 
-    data class Query(val raw: String, val tokens: List<Set<String>>, val volume: Double?, val searches: List<String>)
+    data class Query(val raw: String, val tokens: List<Set<String>>, val volume: Double?, val searches: List<String>, val syrup: Boolean = false)
 
     fun normalize(s: String): String =
         Normalizer.normalize(s.lowercase().replace('ё', 'е').replace("й", "\u0001"), Normalizer.Form.NFD)
@@ -65,8 +65,11 @@ object Text {
         return m.groupValues[1].replace(',', '.').toDouble().takeIf { it in 0.02..30.0 }
     }
 
+    internal fun noVolume(s: String) = s.replace(millis, " ").replace(litres, " ").replace(bare, " ").replace(tail, " ")
+
     fun parse(raw: String): Query {
         val vol = volume(raw)
+        if (Syrup.asked(raw)) return Query(raw.trim(), emptyList(), vol, listOf("сироп"), syrup = true)
         var s = raw.trim()
         if (vol != null) s = s.replace(millis, " ").replace(litres, " ").replace(bare, " ").replace(tail, " ")
         val all = words(s)
@@ -84,6 +87,7 @@ object Text {
     }
 
     fun matches(title: String, q: Query): Boolean {
+        if (q.syrup) return Syrup.matches(title, q.raw)
         val w = words(title)
         return q.tokens.all { alts -> alts.any { a -> w.any { same(it, a) } } }
     }

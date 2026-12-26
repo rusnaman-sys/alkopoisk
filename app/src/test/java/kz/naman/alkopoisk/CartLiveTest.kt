@@ -44,4 +44,11 @@ val saved = androidx.lifecycle.ViewModelProvider(rule.activity)[CartViewModel::c
         Assert.assertEquals(3, Cart.load(saved.readText()).sumOf { it.qty })
         back(); rule.onNodeWithText("Лучшая цена").assertExists() // вернулись туда, откуда пришли
     }
+
+    @Test fun syrup() {
+        Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
+        rule.onNode(hasSetTextAction()).performTextInput("сироп карамель"); rule.onNode(hasSetTextAction()).performImeAction()
+        await("Лучшая цена"); shot("syrup")
+        rule.onAllNodesWithText("Coffee Hub", substring = true).onFirst().assertExists()
+    }
 }

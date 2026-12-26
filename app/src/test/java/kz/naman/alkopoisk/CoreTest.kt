@@ -3,6 +3,7 @@ package kz.naman.alkopoisk
 import kotlinx.coroutines.runBlocking
 import kz.naman.alkopoisk.core.*
 import org.junit.Assert.*
+import org.junit.Assert
 import org.junit.Assume
 import org.junit.Test
 
@@ -62,6 +63,22 @@ class CoreTest {
         assertEquals(1, Cart.add(emptyList(), nov, j + nov)[0].product.offers.size)
         assertNull(Cart.oneStore(Cart.add(c, nov, listOf(nov))))
     }
+    @Test fun syrup() {
+        for ((t, n) in listOf("Сироп Monin Salted Caramel (1L)" to "Соленая карамель", "Сироп 1883 Maison Routin Соленая карамель (Salted Caramel), 1 л, стекло" to "Соленая карамель",
+            "Barline сироп Карамель, без сахара, ПЭТ, 1л" to "Карамель, без сахара", "Сироп Esko Вar Персик 1.0L" to "Персик", "Сироп Esko Bar Sugar (1L)" to "Сахар",
+            "Barline сироп Фундук, стекло, с дозатором, 1л" to "Лесной орех", "Monin Черная Смородина, \"BLACKCURRANT\" 1 л." to "Черная смородина",
+            "Сироп 1883 Maison Routin Гренадин (Mixed Berries), 1 л, стекло" to "Гренадин", "Сироп 1883 Maison Routin Финик (Date), 1 л, стекло" to "Финик",
+            "Barline сироп Арахис, стекло, с дозатором, 1л" to "Арахис"))
+            assertEquals(t, n, Products.name(t))
+        assertFalse(Syrup.isSyrup("Пюре 1883 Maison Routin Банан")); assertNotEquals("сироп", Products.key("Ликер Baileys Salted Caramel 0,7 л").substringBefore(' '))
+        val q = Text.parse("сироп карамель"); assertTrue(q.syrup); assertFalse(Text.parse("ликер карамель").syrup)
+        assertTrue(Text.matches("Сироп Monin Caramel (1L)", q)); assertFalse(Text.matches("Сироп Monin Vanilla (1L)", q)); assertFalse(Text.matches("Ликер Caramel", q)); assertFalse(Text.matches("Сироп Monin Salted Caramel (1L)", q))
+        assertTrue(Text.matches("Сироп Monin Lime (1L)", Text.parse("монин лайм"))); assertFalse(Text.matches("Сироп Esko Bar Lime (1L)", Text.parse("monin лайм")))
+        assertTrue(Text.matches("Barline сироп Попкорн, 1л", Text.parse("сиропы")))
+        val l = listOf(x("E", "Сироп Monin Caramel (1L)", 6870), x("C", "Barline сироп Карамель, стекло, 1л", 3650), x("L", "Сироп Monin Карамель 1 л", 6000))
+        assertEquals(1, Products.group(l).size)
+        assertEquals(listOf("L", "E"), Cart.add(emptyList(), l[0], l)[0].choices.map { it.store }) // чужую марку не подсовываем
+    }
     @Test fun query() {
         val q = Text.parse("виски Джек Дэниэлс 0,7")
         assertEquals(.7, q.volume!!, 0.0)
@@ -80,6 +97,12 @@ class CoreTest {
         val m = Champagne.volumes("""<div class="has-volume"><a data-prodid="541">0,5</a></div><div class="has-volume"><a data-prodid="542"> 1 L </a></div>""")
         assertEquals(.5, m["https://champagne.kz/product/?product=541"]!!, 0.0)
         assertEquals(1.0, m["https://champagne.kz/product/?product=542"]!!, 0.0)
+    }
+    @Test fun liveSyrups() = runBlocking {
+        Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
+        val g = Products.group(Search.syrupStores.flatMap { it.syrups() }).sortedByDescending { it.stores }
+        println("СИРОПЫ ${g.size}: " + g.joinToString("; ") { "${it.name} [${it.offers.joinToString { o -> (Syrup.brand(o.title) ?: "?" + o.title) }}]" })
+        Assert.assertTrue(g.size > 60)
     }
     /** Живая проверка магазинов: gradle testDebugUnitTest -Dlive="jameson;absolut 0.7" */
     @Test fun live() = runBlocking {

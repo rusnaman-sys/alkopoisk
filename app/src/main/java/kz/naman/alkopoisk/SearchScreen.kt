@@ -43,7 +43,7 @@ fun AppTheme(content: @Composable () -> Unit) = MaterialTheme(
 )
 
 fun money(n: Int) = "%,d".format(java.util.Locale.US, n).replace(',', '\u00A0') + "\u00A0₸"
-fun litres(v: Double) = if (v < 0.1) "${(v * 1000).toInt()} мл" else v.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',') + " л"
+fun litres(v: Double) = if (v < 0.1 || Math.round(v * 1000) % 10 != 0L) "${Math.round(v * 1000)} мл" else v.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',') + " л"
 
 @Composable
 fun SearchScreen(
@@ -59,7 +59,7 @@ fun SearchScreen(
         Column(Modifier.safeDrawingPadding()) {
             OutlinedTextField(
                 s.input, onInput, Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 8.dp), singleLine = true,
-                placeholder = { Text("Например, Jameson 0.7") }, shape = RoundedCornerShape(16.dp),
+                placeholder = { Text("Jameson 0.7 или сироп карамель") }, shape = RoundedCornerShape(16.dp),
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = { if (s.input.isNotEmpty()) IconButton({ onInput("") }) { Icon(Icons.Default.Close, "Очистить") } },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

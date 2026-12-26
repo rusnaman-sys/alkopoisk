@@ -74,7 +74,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         job?.cancel()
         saveHistory((listOf(q.raw) + _state.value.history.filter { !it.equals(q.raw, true) }).take(15))
         _state.update {
-            UiState(q.raw, q.raw, emptyList(), Search.stores.map { s -> StoreStatus(s.name, s.humanUrl(q.searches.first()), null) },
+            UiState(q.raw, q.raw, emptyList(), Search.storesFor(q).map { s -> StoreStatus(s.name, s.humanUrl(q.searches.first()), null) },
                 q.volume, q.volume != null, it.byLitre, it.history)
         }
         job = viewModelScope.launch {

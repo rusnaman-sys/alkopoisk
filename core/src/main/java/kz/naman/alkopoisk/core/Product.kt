@@ -40,6 +40,7 @@ object Products {
 
     /** Запросы к поиску магазинов: имя без запятых и апострофов, которые все пишут по-разному. */
     fun query(p: Product): Text.Query {
+        if (p.keys.any(Syrup::isKey)) return Text.Query(p.name, emptyList(), null, listOf("сироп"), syrup = true)
         val w = p.name.split(Regex("[^\\p{L}\\p{N}'.]+")).map { it.substringBefore('\'').trim('.') }.filter { it.length > 1 || it.any(Char::isDigit) }
             .ifEmpty { listOf(p.name) }
         val broad = setOf("chateau", "villa", "casa", "domaine", "marques", "old", "the", "vina", "игристое", "вино", "зеленая", "русский", "белая", "la", "de", "il", "don", "san")
@@ -59,22 +60,12 @@ object Products {
 
     /** Ключ напитка: значимые слова без объёма, крепости, упаковки и порядка. */
     fun key(title: String): String {
+        if (Syrup.isSyrup(title)) return Syrup.key(title)
         val t = strip(oneScript(title)).replace(young, " ").replace(age, " $1 ")
         val all = Text.words(t).map { w -> Text.toLatin[w] ?: w }.map { stem(it) }.filter { !Regex("(19|20)\\d\\d").matches(it) }
         val main = all.filter { it !in noise }
         return (main.ifEmpty { all } + listOfNotNull("безалк".takeIf { isFree(title) })).distinct().sorted().joinToString(" ")
     }
-
-    /** «Сhivas» с русской С и «Bиски» с латинской B: приводим слово к той азбуке, которой в нём больше. */
-    private fun oneScript(t: String) = Regex("\\p{L}+").replace(t) { m ->
-        val w = m.value
-        val cyr = w.count { it in 'А'..'я' }
-        if (cyr == 0 || cyr == w.length) w
-        else if (cyr * 2 > w.length) w.map { c -> LAT.indexOf(c).let { if (it >= 0) CYR[it] else c } }.joinToString("")
-        else w.map { c -> CYR.indexOf(c).let { if (it >= 0) LAT[it] else c } }.joinToString("")
-    }
-    private const val CYR = "АВЕКМНОРСТХаеорсху"
-    private const val LAT = "ABEKMHOPCTXaeopcxy"
 
     private fun stem(w: String) = if (w.length > 4 && w.endsWith("s") && !w.endsWith("ss")) w.dropLast(1) else w
 
@@ -84,7 +75,7 @@ object Products {
     private val lead = Regex("^(?:(?:сухое|полусухое|полусладкое|сладкое|красное|белое|розовое|игристое|шотландский|купажированный|односолодовый|солодовый|брют|виски|водка|вино|пиво|коньяк|ром|джин|текила|ликер|шампанское|вермут|бренди|биттер|настойка|аперитив|арманьяк|кальвадос|граппа|чача|мескаль|мезкаль|абсент|самбука)\\s+)+", RegexOption.IGNORE_CASE)
 
     /** Короткое имя для списка: без рода напитка, объёма и упаковки. */
-    fun name(title: String): String = strip(title).replace(Regex("[\"«»()]"), " ").replace('`', '\'').replace('’', '\'')
+    fun name(title: String): String = if (Syrup.isSyrup(title)) Syrup.name(title) else strip(title).replace(Regex("[\"«»()]"), " ").replace('`', '\'').replace('’', '\'')
         .replace(Regex("\\s+"), " ").trim(' ', ',', '.', '-').replace(lead, "").replace(Regex("\\s+([,.])"), "$1").trim(' ', ',', '.', '-')
         .replace(Regex("[\\s,]+(?:Can|Glass|Bottle|ст|жб)$", RegexOption.IGNORE_CASE), "")
         .ifEmpty { title }.let { if (isFree(title) && !it.contains("безалк", true)) "$it, безалкогольное" else it }.replaceFirstChar(Char::uppercase)

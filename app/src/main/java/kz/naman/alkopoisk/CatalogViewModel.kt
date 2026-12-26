@@ -66,7 +66,8 @@ data class CatalogState(
     }
     val shownRows: List<ListRow> = rows.orEmpty().let { r ->
         val q = filter.trim().takeIf { it.isNotEmpty() }?.let(Text::parse)
-        val f = if (q == null) r else r.filter { row -> Text.matches(row.product.name, q) || row.product.keys.any { Text.matches(it, q) } }
+        val f = if (q == null) r else if (category?.id == "syrup") r.filter { row -> row.product.offers.any { Syrup.matches(it.title, filter) } }
+            else r.filter { row -> Text.matches(row.product.name, q) || row.product.keys.any { Text.matches(it, q) } }
         when (sort) { ListSort.Popular -> f; ListSort.Cheap -> f.sortedBy { it.from }; ListSort.Name -> f.sortedBy { it.product.name.lowercase() } }
     }
 }
@@ -114,7 +115,7 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
     fun open(p: Product) {
         liveJob?.cancel()
         val q = Products.query(p)
-        _state.update { it.copy(product = ProductState(p, p.offers, Search.stores.map { s -> StoreStatus(s.name, s.humanUrl(q.searches.first()), null) })) }
+        _state.update { it.copy(product = ProductState(p, p.offers, Search.storesFor(q).map { s -> StoreStatus(s.name, s.humanUrl(q.searches.first()), null) })) }
         liveJob = viewModelScope.launch {
             Search.all(q, { Products.fits(p, it.title) }) { store, r ->
                 product { st -> if (st.product != p) st else st.merge(store.name, r.getOrNull()) }

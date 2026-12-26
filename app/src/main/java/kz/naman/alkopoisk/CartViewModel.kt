@@ -29,9 +29,12 @@ object Cart {
     fun add(items: List<CartItem>, o: Offer, all: List<Offer>, product: Product? = null): List<CartItem> {
         if (items.any { it.url == o.url }) return change(items, o.url, 1)
         val p = product ?: Product(Products.name(o.title), setOf(Products.key(o.title)), o.image, emptyList(), Products.color(o.title), Products.taste(o.title))
-        val same = all.filter { it.url == o.url || (o.volume != null && it.volume == o.volume && (product != null || Products.fits(p, it.title))) }
+        val same = all.filter { it.url == o.url || (o.volume != null && it.volume == o.volume && (product != null || Products.fits(p, it.title)) && sameBrand(o, it)) }
         return items + CartItem(p.copy(image = o.image ?: p.image, offers = (listOf(o) + same).distinctBy { it.url }), o.volume, o.url, 1)
     }
+
+    /** Сиропы сравниваем по вкусу, но в корзине Monin сам на Barline не меняется. */
+    private fun sameBrand(a: Offer, b: Offer) = !Syrup.isSyrup(a.title) || Syrup.brand(a.title) == Syrup.brand(b.title)
 
     fun change(items: List<CartItem>, url: String, by: Int) =
         items.map { if (it.url == url) it.copy(qty = (it.qty + by).coerceAtMost(99)) else it }.filter { it.qty > 0 }
@@ -56,7 +59,7 @@ object Cart {
     /** Магазин ответил: обновляем цены этого напитка. */
     fun refresh(i: CartItem, store: String, fresh: List<Offer>?): Pair<CartItem, Set<String>> {
         val (all, live) = mergeOffers(i.product.offers, store, fresh)
-        return i.copy(product = i.product.copy(offers = all.filter { it.url == i.url || (i.volume != null && it.volume == i.volume) })) to live
+        return i.copy(product = i.product.copy(offers = all.filter { it.url == i.url || (i.volume != null && it.volume == i.volume && sameBrand(i.offer, it)) })) to live
     }
 
     fun text(items: List<CartItem>): String = items.groupBy { it.offer.store }.entries.joinToString("\n\n") { (s, l) ->
@@ -134,7 +137,7 @@ class CartViewModel(app: Application) : AndroidViewModel(app) {
                         var live = st.live
                         // Количество и магазин могли поменять, пока шла проверка: ищем позицию по напитку и объёму
                         val items = st.items.map { i ->
-                            if (i.product.keys != p.keys || i.volume != x.volume) i else Cart.refresh(i, s.name, r.getOrNull()).also { live = live + it.second }.first
+                            if (i.product.keys != p.keys || i.volume != x.volume || (Syrup.isSyrup(x.offer.title) && Syrup.brand(i.offer.title) != Syrup.brand(x.offer.title))) i else Cart.refresh(i, s.name, r.getOrNull()).also { live = live + it.second }.first
                         }
                         st.copy(items = items, live = live)
                     }

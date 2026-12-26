@@ -31,7 +31,26 @@ abstract class Store(val name: String, val home: String) {
     /** Ссылка, которую можно открыть в браузере. */
     open fun humanUrl(q: String) = searchUrl(q)
 
+    /** Страница [page] раздела сиропов; null — сиропов в магазине нет. */
+    open fun syrupUrl(page: Int): String? = null
+    private var syrups: Pair<Long, List<Offer>>? = null
+
+    /** Раздел сиропов небольшой, берём его целиком и помним 10 минут, чтобы не дёргать магазин из-за каждой позиции корзины. */
+    suspend fun syrups(): List<Offer> {
+        syrups?.let { (at, l) -> if (System.currentTimeMillis() - at < 600_000) return l }
+        val found = LinkedHashMap<String, Offer>()
+        for (p in 1..12) {
+            val u = syrupUrl(p) ?: break
+            val got = try { parse(Http.get(u), u).offers } catch (e: IOException) { if (p == 1) throw e else break }
+            val n = found.size
+            got.filter { Syrup.isSyrup(it.title) }.forEach { found.putIfAbsent(it.url, it) }
+            if (got.isEmpty() || (found.size == n && p > 1)) break
+        }
+        return found.values.toList().also { syrups = System.currentTimeMillis() to it }
+    }
+
     suspend fun search(q: Text.Query, fits: (Offer) -> Boolean = { Text.matches(it.title, q) }): List<Offer> {
+        if (q.syrup) return syrups().filter(fits)
         val found = LinkedHashMap<String, Offer>()
         var ok = false
         var error: IOException? = null
@@ -63,11 +82,11 @@ object Http {
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
 
     suspend fun get(url: String): String = try { once(url) } catch (e: IOException) {
-        if (e is HttpError) throw e
-        kotlinx.coroutines.delay(700); once(url) // магазины иногда рвут соединение
+        if (e is HttpError && e.code < 500 && e.code != 429) throw e // «занят» пройдёт, «не найдено» нет
+        kotlinx.coroutines.delay(1500); once(url) // магазины иногда рвут соединение
     }
 
-    private class HttpError(code: Int) : IOException("ошибка $code")
+    private class HttpError(val code: Int) : IOException("ошибка $code")
 
     private suspend fun once(url: String): String = runInterruptible(Dispatchers.IO) {
         val r = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Linux; Android) Alkopoisk/1.0")
@@ -82,6 +101,7 @@ object Http {
 object Xo : Store("XO", "https://newxo.kz") {
     override fun searchUrl(q: String, page: Int) = "$home/search.json?q=${enc(q)}&page_size=100&page=$page"
     override fun humanUrl(q: String) = "$home/search?q=${enc(q)}"
+    override fun syrupUrl(page: Int) = "$home/collection/syrups.json?page_size=100&page=$page"
     override fun parse(body: String, url: String): Page {
         // поиск отдаёт массив, раздел каталога — объект с products
         val a = if (body.trimStart().startsWith("{")) JSONObject(body).getJSONArray("products") else JSONArray(body)
@@ -124,6 +144,7 @@ object AlmaWine : Store("AlmaWine", "https://almawine.kz") {
 
 object Elitalco : Store("Elitalco", "https://newelitalco.kz") {
     override fun searchUrl(q: String, page: Int) = "$home/ru/search.php?search=${enc(q)}"
+    override fun syrupUrl(page: Int) = "$home/ru/catalog/syrup/?page=$page"
     override fun parse(body: String, url: String) = Page(doc(body, url).select(".product-item-inner").mapNotNull { c ->
         val a = c.selectFirst(".product-item-title a") ?: return@mapNotNull null
         // data-price — розничная цена; «Купить оптом» и Elite Club сюда не попадают
@@ -135,6 +156,7 @@ object Elitalco : Store("Elitalco", "https://newelitalco.kz") {
 
 object LuxAlco : Store("Lux Alco", "https://luxalcomarket.kz") {
     override fun searchUrl(q: String, page: Int) = "$home/search?search=${enc(q)}" + if (page > 1) "&page=$page" else ""
+    override fun syrupUrl(page: Int) = searchUrl("сироп", page) // отдельного раздела нет
     override fun parse(body: String, url: String): Page {
         val o = doc(body, url).select(".productItem").mapNotNull { c ->
             val a = c.selectFirst("a.productTitle") ?: return@mapNotNull null
@@ -194,11 +216,46 @@ object Champagne : Store("Champagne", "https://champagne.kz") {
     }.toMap()
 }
 
+/** Магазины на платформе Satu: описание товара лежит в карточке готовым JSON. */
+class SatuStore(name: String, home: String, private val group: String) : Store(name, home) {
+    override fun searchUrl(q: String, page: Int) = syrupUrl(page)
+    override fun syrupUrl(page: Int) = "$home/$group" + if (page > 1) "/page_$page" else ""
+    override fun parse(body: String, url: String) = Page(doc(body, url).select("[data-qaid=product_block] script[type=application/ld+json]").mapNotNull { e ->
+        val j = try { JSONObject(e.data()) } catch (_: org.json.JSONException) { return@mapNotNull null }
+        val o = j.optJSONObject("offers") ?: return@mapNotNull null
+        if (!o.optString("availability").endsWith("InStock")) return@mapNotNull null
+        val price = o.optString("price").toDoubleOrNull()?.toInt()?.takeIf { it > 0 } ?: return@mapNotNull null
+        val t = clean(j.optString("name"))
+        Offer(name, t, price, null, Text.volume(t), home + o.optString("url"), j.optString("image").ifEmpty { null })
+    }, true)
+}
+
+val CoffeeHub = SatuStore("Coffee Hub", "https://coffeehub.kz", "g8857002-siropy-barinoff")
+val RoyalFarfor = SatuStore("Royal Farfor", "https://royal-farfor.kz", "g8903116-siropy-1883-maison")
+
+object Coffeemag : Store("Coffeemag", "https://coffeemag.kz") {
+    override fun searchUrl(q: String, page: Int) = syrupUrl(page)
+    override fun syrupUrl(page: Int) = "$home/siropi---toppingi---pjure/siropi/" + if (page > 1) "?page=$page" else ""
+    override fun parse(body: String, url: String) = Page(doc(body, url).select(".cm-product-body").mapNotNull { c ->
+        val a = c.selectFirst("h3 a") ?: return@mapNotNull null
+        if (c.selectFirst(".cm-stock")?.text()?.contains("наличии", true) != true) return@mapNotNull null
+        val prices = Regex("[\\d\\s\u00A0]+(?=тг)").findAll(c.selectFirst(".cm-price-row")?.text().orEmpty()).mapNotNull { Text.price(it.value) }.toList()
+        val price = prices.minOrNull() ?: return@mapNotNull null
+        val t = clean(a.text())
+        Offer(name, t, price, prices.max().takeIf { it > price }, Text.volume(t), a.absUrl("href"),
+            c.parent()?.selectFirst("img")?.let { i -> i.absUrl("data-src").ifEmpty { i.absUrl("src") } })
+    }, true)
+}
+
 object Search {
     val stores = listOf(Xo, AlmaWine, Elitalco, LuxAlco, Alcomag, Champagne)
 
+    /** Сиропы есть не везде, зато есть в кофейных магазинах. */
+    val syrupStores = listOf(Elitalco, Xo, LuxAlco, Coffeemag, RoyalFarfor, CoffeeHub)
+    fun storesFor(q: Text.Query): List<Store> = if (q.syrup) syrupStores else stores
+
     suspend fun all(q: Text.Query, fits: (Offer) -> Boolean = { Text.matches(it.title, q) }, onStore: (Store, Result<List<Offer>>) -> Unit) = coroutineScope {
-        stores.map { s ->
+        storesFor(q).map { s ->
             async(Dispatchers.IO) {
                 val r = try { kotlinx.coroutines.withTimeoutOrNull(40_000) { Result.success(s.search(q, fits)) } ?: Result.failure(IOException("слишком долго")) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
