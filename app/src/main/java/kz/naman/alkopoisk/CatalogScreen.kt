@@ -1,6 +1,7 @@
 package kz.naman.alkopoisk
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,7 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,8 +30,8 @@ import kz.naman.alkopoisk.core.Category
 import kz.naman.alkopoisk.core.Product
 
 @Composable
-fun Photo(url: String?, w: Dp, h: Dp) =
-    AsyncImage(url, null, Modifier.size(w, h).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
+fun Photo(url: String?, w: Dp, h: Dp, modifier: Modifier = Modifier) =
+    AsyncImage(url, null, modifier.size(w, h).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
 
 fun plural(n: Int, one: String, few: String, many: String) =
     "$n " + if (n % 100 in 11..14) many else when (n % 10) { 1 -> one; in 2..4 -> few; else -> many }
@@ -81,24 +83,30 @@ fun CategoryScreen(
 }
 
 @Composable
-private fun ProductRow(r: ListRow, onOpen: (Product) -> Unit) = Surface(
-    { onOpen(r.product) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onBackground,
-) {
-    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Photo(r.product.image, 48.dp, 68.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(r.product.name, fontSize = 16.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(3.dp))
-            Text(
-                if (r.product.stores > 1) plural(r.product.stores, "магазин", "магазина", "магазинов") else r.product.offers.first().store,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text((if (r.product.offers.size > 1) "от " else "") + money(r.from), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            r.volume?.let { Text("за " + litres(it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
+private fun ProductRow(r: ListRow, onOpen: (Product) -> Unit) {
+    var big by rememberSaveable { mutableStateOf(false) }
+    val from = (if (r.product.offers.size > 1) "от " else "") + money(r.from)
+    if (big) PhotoViewer(r.product.offers, r.product.image, r.product.name, from + (r.volume?.let { " за " + litres(it) } ?: ""), if (r.product.stores > 1) plural(r.product.stores, "магазин", "магазина", "магазинов") else r.product.offers.first().store,
+        "Цены и магазины", { big = false; onOpen(r.product) }, { big = false })
+    Surface(
+        { onOpen(r.product) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Photo(r.product.image, 48.dp, 68.dp, Modifier.clickable(onClickLabel = "Увеличить фото") { big = true })
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.product.name, fontSize = 16.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (r.product.stores > 1) plural(r.product.stores, "магазин", "магазина", "магазинов") else r.product.offers.first().store,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(from, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                r.volume?.let { Text("за " + litres(it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
+            }
         }
     }
 }

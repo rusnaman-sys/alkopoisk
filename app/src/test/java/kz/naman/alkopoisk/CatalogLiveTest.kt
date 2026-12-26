@@ -30,7 +30,15 @@ class CatalogLiveTest {
         rule.onNodeWithText("Виски").performClick()
         await("Jameson"); shot("cat2")
         rule.onNode(hasSetTextAction()).performTextInput("джемесон"); shot("cat2f")
-        rule.onNodeWithText("Jameson").performClick()
+        rule.onNode(androidx.compose.ui.test.hasText("Jameson")).assertExists()
+        rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("фото") { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsActions.OnClick) { null }?.label == "Увеличить фото" })[0].performClick()
+        rule.waitUntil(60_000) { Thread.sleep(200); org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.onAllNodesWithText("Описание с сайта", substring = true).fetchSemanticsNodes().isNotEmpty() && rule.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().isEmpty() }
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView.let { v ->
+            val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
+            java.io.File("build/shots/catphoto.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        rule.onNodeWithText("Цены и магазины").performClick()
         await("Цены проверены сейчас"); shot("cat3")
         rule.onNodeWithText("Лучшая цена").assertExists()
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

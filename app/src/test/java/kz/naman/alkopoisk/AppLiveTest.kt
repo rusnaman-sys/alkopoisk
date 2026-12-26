@@ -28,7 +28,7 @@ class AppLiveTest {
         rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
         File("build/shots").mkdirs(); File("build/shots/live.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         rule.onNodeWithText("Лучшая цена").performClick()
-        rule.waitUntil(30_000) { Thread.sleep(200); org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().isEmpty() } // большое фото загрузилось
+        rule.waitUntil(30_000) { Thread.sleep(200); org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().isEmpty() && rule.onAllNodesWithText("Описание с сайта", substring = true).fetchSemanticsNodes().isNotEmpty() } // описание и большое фото загрузилось
         org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView.let { v ->
             val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
             rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }

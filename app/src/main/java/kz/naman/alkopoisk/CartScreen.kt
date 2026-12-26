@@ -149,7 +149,7 @@ private fun ItemRow(i: CartItem, c: CartState, onChange: (String, Int) -> Unit, 
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     var big by rememberSaveable { mutableStateOf(false) }
     val image = i.offer.image ?: i.product.image
-    if (big) PhotoViewer(i.offer, image, open, { big = false }) { QtyControl(i.qty, {}) { onChange(i.url, it) } }
+    if (big) OfferViewer(i.offer, image, i.product.offers, open, { big = false }) { QtyControl(i.qty, {}) { onChange(i.url, it) } }
     Row(Modifier.clickable { big = true }, verticalAlignment = Alignment.CenterVertically) {
         Photo(image, 44.dp, 62.dp)
         Spacer(Modifier.width(10.dp))

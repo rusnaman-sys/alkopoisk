@@ -4,11 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,12 +21,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kz.naman.alkopoisk.core.About
+import kz.naman.alkopoisk.core.Abouts
 import kz.naman.alkopoisk.core.Magnum
 import kz.naman.alkopoisk.core.Offer
 
@@ -39,34 +45,66 @@ fun bigPhoto(url: String): String = when {
 
 fun siteLabel(store: String) = if (store == Magnum.name) "Открыть в Kaspi" else "Открыть на сайте $store"
 
-/** Фото на весь экран: увеличивается двумя пальцами или двойным нажатием. На сайт ведёт отдельная кнопка. */
+/**
+ * Фото крупно, под ним описание. [offers] — этот напиток в магазинах, первым тот, что открыли.
+ * Нажатие на фото разворачивает его на весь экран, двойное нажатие и два пальца увеличивают.
+ */
 @Composable
-fun PhotoViewer(o: Offer, image: String?, open: (String) -> Unit, onClose: () -> Unit, controls: @Composable () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+fun PhotoViewer(
+    offers: List<Offer>, image: String?, title: String, price: String, head: String, button: String, onButton: () -> Unit, onClose: () -> Unit, controls: (@Composable () -> Unit)? = null,
+) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var full by rememberSaveable { mutableStateOf(false) }
+    val about by produceState<About?>(null, offers.first().url) { value = withContext(Dispatchers.IO) { Abouts.load(offers) } }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.safeDrawingPadding().padding(16.dp, 4.dp, 16.dp, 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(o.store, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(head, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 IconButton(onClose) { Icon(Icons.Default.Close, "Закрыть фото") }
             }
-            if (image == null) Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { Text("У магазина нет фото", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            else ZoomPhoto(image, Modifier.weight(1f).fillMaxWidth())
-            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(o.title, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                    Text(money(o.price), Modifier.padding(top = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            if (image != null) ZoomPhoto(image, Modifier.weight(1f).fillMaxWidth()) { full = !full }
+            if (!full) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                            Text(price, Modifier.padding(top = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (controls != null) {
+                            Spacer(Modifier.width(12.dp))
+                            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceVariant) { Box(Modifier.padding(6.dp)) { controls() } }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    val a = about
+                    if (a == null) Text("Загружаю описание…", color = muted, fontSize = 15.sp) else {
+                        a.facts.forEach { (k, v) ->
+                            Row(Modifier.padding(vertical = 3.dp)) {
+                                Text(k, Modifier.width(124.dp), color = muted, fontSize = 15.sp, lineHeight = 20.sp)
+                                Text(v, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp)
+                            }
+                        }
+                        if (a.facts.isNotEmpty()) Spacer(Modifier.height(8.dp))
+                        a.text.forEach { x ->
+                            x.title?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                            Text(x.text, Modifier.padding(bottom = 6.dp), fontSize = 15.sp, lineHeight = 22.sp)
+                        }
+                        a.source?.let { Text("Описание с сайта $it", Modifier.padding(top = 6.dp), color = muted, fontSize = 13.sp) }
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceVariant) { Box(Modifier.padding(6.dp)) { controls() } }
-            }
-            Button({ open(o.url) }, Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
-                Text(siteLabel(o.store), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Button(onButton, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) { Text(button, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
 }
 
+/** Просмотр одного предложения; [all] — соседние, среди них ищем тот же напиток, если у магазина нет описания. */
 @Composable
-private fun ZoomPhoto(url: String, modifier: Modifier) {
+fun OfferViewer(o: Offer, image: String?, all: List<Offer>, open: (String) -> Unit, onClose: () -> Unit, controls: @Composable () -> Unit) =
+    PhotoViewer(remember(o.url) { Abouts.similar(o, all) }, image, o.title, money(o.price), o.store, siteLabel(o.store), { open(o.url) }, onClose, controls)
+
+@Composable
+private fun ZoomPhoto(url: String, modifier: Modifier, onTap: () -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var shift by remember { mutableStateOf(Offset.Zero) }
     var small by remember { mutableStateOf(true) }
@@ -79,7 +117,7 @@ private fun ZoomPhoto(url: String, modifier: Modifier) {
                 shift = Offset((shift.x + pan.x).coerceIn(-x, x), (shift.y + pan.y).coerceIn(-y, y))
             }
         }
-        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { scale = if (scale > 1f) 1f else 2.5f; shift = Offset.Zero }) }
+        .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { scale = if (scale > 1f) 1f else 2.5f; shift = Offset.Zero }) }
     ) {
         val m = Modifier.fillMaxSize().padding(12.dp).graphicsLayer { scaleX = scale; scaleY = scale; translationX = shift.x; translationY = shift.y }
         if (small) AsyncImage(url, null, m, contentScale = ContentScale.Fit) // миниатюра уже загружена, видна сразу

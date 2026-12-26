@@ -145,14 +145,14 @@ fun LazyListScope.offers(
             FilterChip(byLitre, { onSort(true) }, { Text("По цене за литр") })
         }
     }
-    items(shown.size, key = { shown[it].url }) { OfferRow(shown[it], it == 0, loading, open, note(shown[it]), cart) }
+    items(shown.size, key = { shown[it].url }) { OfferRow(shown[it], it == 0, loading, open, note(shown[it]), cart, shown) }
 }
 
 @Composable
-private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?, cart: CartActions) {
+private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?, cart: CartActions, all: List<Offer>) {
     var big by rememberSaveable { mutableStateOf(false) }
     val qty = @Composable { QtyControl(cart.counts[o.url] ?: 0, { cart.add(o) }) { cart.change(o.url, it) } }
-    if (big) PhotoViewer(o, o.image, open, { big = false }, qty)
+    if (big) OfferViewer(o, o.image, all, open, { big = false }, qty)
     Surface(
         onClick = { big = true }, shape = RoundedCornerShape(16.dp),
         color = if (best) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
