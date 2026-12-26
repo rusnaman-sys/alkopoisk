@@ -96,6 +96,20 @@ class ScreenTest {
         rule.onNodeWithText("На сайт").performClick()
         assertEquals(listOf(x.url, x.url), opened)
     }
+    @Test fun toimartOpensOnlySelectedItem() {
+        val store = kz.naman.alkopoisk.core.Toimart
+        val x = o(store.name, "Виски Jameson 0,7 л", 13599, null, .7, store.home + "/product/jameson")
+        val opened = ArrayList<String>()
+        val items = Cart.add(emptyList(), x, listOf(x))
+        rule.setContent { AppTheme {
+            CartScreen(CartState(items), {}, { _, _ -> }, {}, {}, {}, {}, { opened += it },
+                onCheckout = { error("Instashop opens externally") })
+        } }
+        rule.onNodeWithText("Оформить в " + store.name).assertDoesNotExist()
+        rule.onNodeWithText("Открыть в Instashop", substring = true).performClick()
+        assertEquals(listOf(x.url), opened)
+    }
+
     @Test fun magnumCart() {
         fun item(t: String, p: Int, q: Int) = o("Magnum", t, p, null, 0.7, "https://kaspi.kz/shop/p/$p").let { CartItem(Product(Products.name(t), setOf(Products.key(t)), null, listOf(it)), 0.7, it.url, q) }
         val opened = ArrayList<String>()

@@ -108,7 +108,10 @@ class CoreTest {
     }
 
     @Test fun checkout() {
-        for (s in (Search.stores + Search.syrupStores).toSet() - Magnum) assertNotNull(s.name, Checkout.of(s.name)) // у каждого магазина есть «Оформить»
+        for (s in (Search.stores + Search.syrupStores).toSet()) {
+            if (s == Magnum || s == Toimart) assertNull(s.name, Checkout.of(s.name))
+            else assertNotNull(s.name, Checkout.of(s.name))
+        }
         val l = Cart.change(Cart.add(emptyList(), x("A", "Виски Jameson 0,7 л", 100), emptyList()), "A/Виски Jameson 0,7 л", 2)
         assertEquals("""[{"qty":3,"url":"A\/Виски Jameson 0,7 л"}]""".replace("\\/", "/"), Checkout.items(l).replace("\\/", "/"))
         val r = FillResult.parse(org.json.JSONObject.quote("""{"ok":["a"],"bad":["b"],"error":null,"why":[]}"""))!!
