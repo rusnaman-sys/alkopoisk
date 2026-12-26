@@ -1,6 +1,21 @@
 package kz.naman.alkopoisk
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,17 +46,17 @@ import kz.naman.alkopoisk.core.Category
 import kz.naman.alkopoisk.core.Magnum
 import kz.naman.alkopoisk.core.Offer
 
-private val Gold = Color(0xFFE8B04A)
-private val Ink = Color(0xFF15120F)
-private val Muted = Color(0xFFB3A695)
+private val Gold = Color(0xFF944000)
+private val Ink = Color(0xFF381C11)
+private val Muted = Color(0xFF71584D)
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) = MaterialTheme(
-    darkColorScheme(
-        primary = Gold, onPrimary = Ink, background = Ink, onBackground = Color(0xFFF6EBD8),
-        surface = Ink, onSurface = Color(0xFFF6EBD8), surfaceVariant = Color(0xFF241F1A), onSurfaceVariant = Muted,
-        secondaryContainer = Color(0xFF4A3A1C), onSecondaryContainer = Color(0xFFFFE2A8), outline = Color(0xFF5A5046),
-        error = Color(0xFFF2927F),
+    lightColorScheme(
+        primary = Gold, onPrimary = Color.White, background = Color(0xFFFFF9EF), onBackground = Ink,
+        surface = Color(0xFFFFFBF6), onSurface = Ink, surfaceVariant = Color(0xFFFFEFE0), onSurfaceVariant = Muted,
+        secondaryContainer = Color(0xFFFFD7A7), onSecondaryContainer = Color(0xFF431E08), outline = Color(0xFF5A5046),
+        error = Color(0xFFAA281B),
     ), content = content,
 )
 
@@ -54,58 +69,164 @@ fun SearchScreen(
     onSort: (Boolean) -> Unit, onForget: (String) -> Unit, open: (String) -> Unit,
     update: UpdateState = UpdateState(), onCheck: () -> Unit = {}, onUpdate: () -> Unit = {},
     catalog: CatalogState = CatalogState(), onCategory: (Category) -> Unit = {}, onRetryCatalog: () -> Unit = {},
-    cart: CartActions = CartActions(),
+    cart: CartActions = CartActions(), onList: () -> Unit = {}, onStar: (String) -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val request = remember { FocusRequester() }
     val go = { t: String -> focus.clearFocus(); onSearch(t) }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.safeDrawingPadding()) {
-            OutlinedTextField(
-                s.input, onInput, Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 8.dp), singleLine = true,
-                placeholder = { Text("Jameson 0.7 или сироп карамель") }, shape = RoundedCornerShape(16.dp),
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = { if (s.input.isNotEmpty()) IconButton({ onInput("") }) { Icon(Icons.Default.Close, "Очистить") } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { go(s.input) }),
-            )
+    val input: @Composable () -> Unit = {
+        OutlinedTextField(
+            s.input, onInput, Modifier.fillMaxWidth().focusRequester(request), singleLine = true,
+            placeholder = { Text("Что ищем?") }, shape = RoundedCornerShape(32.dp),
+            colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White.copy(alpha = .76f),
+                unfocusedBorderColor = Color.White, focusedContainerColor = Color.White),
+            leadingIcon = { IconButton({ go(s.input) }, enabled = s.input.isNotBlank()) { Icon(Icons.Default.Search, "Найти лучшую цену") } },
+            trailingIcon = { if (s.input.isNotEmpty()) IconButton({ onInput("") }) { Icon(Icons.Default.Close, "Очистить") } },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { go(s.input) }),
+        )
+    }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var saved by rememberSaveable { mutableStateOf(false) }
+    BackHandler(saved && s.query == null) { saved = false }
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(
+        0f to Color(0xFFFEF9EF), .19f to Color(0xFFFEF9EF), .36f to Color(0xFFFFE6D1),
+        .57f to Color(0xFFFFF8F1), 1f to Color(0xFFFFF5EB))).safeDrawingPadding()) {
+        if (s.query != null) {
+            Box(Modifier.padding(12.dp, 8.dp)) { input() }
             UpdateBanner(update, onUpdate)
-            if (s.query == null) Home(s, go, onForget, update, onCheck, catalog, onCategory, onRetryCatalog) else Results(s, onVolume, onSort, open, cart)
+            Results(s, onVolume, onSort, open, cart)
+        } else {
+            val entries = if (saved) s.stars.sorted() else s.history
+            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                item {
+                    Image(painterResource(R.drawable.alkogo_brand), "AlkoGo. Твой алконавигатор",
+                        Modifier.fillMaxWidth().heightIn(max = 128.dp).aspectRatio(3f))
+                    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.LocationOn, null, Modifier.size(20.dp))
+                        Text(" Алматы", fontWeight = FontWeight.Medium)
+                    }
+                    input()
+                    UpdateBanner(update, onUpdate)
+                    if (!saved) DrinkShelf(catalog, onCategory, onRetryCatalog)
+                }
+                if (entries.isNotEmpty() || saved) item {
+                    Text(if (saved) "Избранное" else "Недавно искали", Modifier.padding(top = 16.dp),
+                        fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text(if (entries.isEmpty()) "Нажмите на сердце у запроса в истории." else
+                        "Цены на момент поиска. Нажмите для обновления.", color = Muted, fontSize = 12.sp)
+                }
+                items(entries, key = { "entry:$it" }) { h ->
+                    SearchEntry(h, s.previews[h], h in s.stars, { go(h) }, { onStar(h) }, if (saved) null else ({ onForget(h) }))
+                }
+                if (!saved) {
+                    item {
+                        Text("Каталог", Modifier.padding(top = 14.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        catalog.updated?.let { Text("Обновлён $it", color = Muted, fontSize = 13.sp) }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    items(catalog.index?.categories.orEmpty().chunked(2)) { pair ->
+                        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { x -> CategoryTile(x, Modifier.weight(1f)) { onCategory(x) } }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                item { if (BuildConfig.DEBUG) Text("AlkoGo · тестовая версия", Modifier.padding(16.dp), color = Muted) else VersionLine(update, onCheck) }
+            }
+            Row(Modifier.padding(8.dp).fillMaxWidth().background(Color(0xFF2C1B14), RoundedCornerShape(36.dp)).padding(5.dp)) {
+                val count = cart.counts.values.sum()
+                val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.Favorite, Icons.AutoMirrored.Filled.List)
+                listOf("Главная", "Поиск", "Избранное", if (count > 0) "Список · $count" else "Список").forEachIndexed { i, title ->
+                    val selected = i == if (saved) 2 else 0
+                    val tint = if (selected) Ink else Color.White
+                    Column(Modifier.weight(if (i == 2) 1.25f else 1f).clip(RoundedCornerShape(28.dp))
+                        .background(if (selected) Color(0xFFFFB86C) else Color.Transparent).clickable {
+                            focus.clearFocus()
+                            if (i == 3) onList() else {
+                                saved = i == 2
+                                scope.launch {
+                                    list.scrollToItem(0)
+                                    if (i == 1 && list.layoutInfo.visibleItemsInfo.firstOrNull()?.index == 0) {
+                                        request.requestFocus()
+                                        keyboard?.show()
+                                    }
+                                }
+                            }
+                        }.heightIn(min = 50.dp).padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Icon(icons[i], null, Modifier.size(22.dp), tint = tint)
+                        Text(title, fontSize = 11.sp, lineHeight = 15.sp, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal val glasses = linkedMapOf("whisky" to R.drawable.glass_0, "wine" to R.drawable.glass_1,
+    "vodka" to R.drawable.glass_2, "sparkling" to R.drawable.glass_3, "beer" to R.drawable.glass_4)
+
+@Composable
+private fun DrinkShelf(c: CatalogState, open: (Category) -> Unit, retry: () -> Unit) {
+    val sections = c.index?.categories
+    if (sections.isNullOrEmpty()) {
+        if (c.indexError || sections != null) TextButton(retry) { Text("Каталог не загрузился. Повторить") }
+        else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
+    }
+    // При первом запуске полка доступна ещё до ответа сервера.
+    val defaults = listOf("Виски", "Вино", "Водка", "Игристое и шампанское", "Пиво")
+    val available = sections.orEmpty().ifEmpty {
+        glasses.keys.mapIndexed { i, id -> Category(id, defaults[i], 0, null) }
+    }
+    val sorted = available.sortedBy { glasses.keys.indexOf(it.id).let { n -> if (n < 0) 5 else n } }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        val unit = (maxWidth / 5).coerceAtLeast(62.dp)
+        Box(Modifier.fillMaxWidth().padding(top = 68.dp).height(14.dp).background(Brush.verticalGradient(
+            listOf(Color.White, Color(0xFFEDBE8E), Color(0xFFFFE8C6), Color.White)), RoundedCornerShape(7.dp)))
+        LazyRow {
+            items(sorted, key = { it.id }) { x ->
+                val art = glasses[x.id]
+                Column(Modifier.width(if (x.id == "sparkling") unit * 1.36f else if (art == null) unit * 1.4f else unit * .91f)
+                    .clickable { open(x) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (art != null) Image(painterResource(art), x.title, Modifier.height(76.dp).fillMaxWidth())
+                    else Photo(x.image, 50.dp, 76.dp)
+                    Text(if (x.id == "sparkling") "Шампанское" else x.title, Modifier.padding(top = 6.dp),
+                        fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun Home(s: UiState, go: (String) -> Unit, onForget: (String) -> Unit, u: UpdateState, onCheck: () -> Unit,
-    c: CatalogState, onCategory: (Category) -> Unit, onRetry: () -> Unit) = LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp)) {
-    item {
-        Button({ go(s.input) }, Modifier.fillMaxWidth().height(52.dp), enabled = s.input.isNotBlank(), shape = RoundedCornerShape(16.dp)) {
-            Text("Найти лучшую цену", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+private fun SearchEntry(query: String, preview: SearchPreview?, star: Boolean, search: () -> Unit,
+    toggle: () -> Unit, forget: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = search).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        preview?.image?.let { Photo(it, 40.dp, 74.dp); Spacer(Modifier.width(7.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(query, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+            preview?.volume?.let { Text(litres(it), color = Muted, fontSize = 13.sp) }
         }
-        Spacer(Modifier.height(20.dp))
-        Text("Каталог", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        c.updated?.let { Text("Обновлён $it", color = Muted, fontSize = 13.sp) }
-        Spacer(Modifier.height(8.dp))
-        if (c.index == null) {
-            if (c.indexError) TextButton(onRetry) { Text("Каталог не загрузился. Повторить") } else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        if (preview != null) Column(Modifier.weight(1.35f)) {
+            preview.prices.forEachIndexed { i, (shop, price) ->
+                Row(Modifier.fillMaxWidth().background(if (i == 0) Color(0xFFFFD6A8) else Color.Transparent,
+                    RoundedCornerShape(6.dp)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(shop, Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(money(price), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
         }
-    }
-    items(c.index?.categories.orEmpty().chunked(2), key = { it[0].id }) { pair ->
-        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pair.forEach { x -> CategoryTile(x, Modifier.weight(1f)) { onCategory(x) } }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
-        }
-    }
-    if (s.history.isNotEmpty()) item {
-        Spacer(Modifier.height(16.dp))
-        Text("Недавно искал", color = Muted)
-    }
-    items(s.history, key = { "h:$it" }) { h ->
-        Row(Modifier.fillMaxWidth().clickable { go(h) }, verticalAlignment = Alignment.CenterVertically) {
-            Text(h, Modifier.weight(1f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton({ onForget(h) }) { Icon(Icons.Default.Close, "Убрать $h", tint = Muted, modifier = Modifier.size(18.dp)) }
+        Column {
+            IconButton(toggle) { Icon(Icons.Default.Favorite, if (star) "Убрать из избранного" else "В избранное",
+                Modifier.size(20.dp), tint = if (star) Gold else Color(0xFFAD998A)) }
+            if (forget != null) IconButton(forget) { Icon(Icons.Default.Close, "Убрать $query", Modifier.size(18.dp)) }
         }
     }
-    item { VersionLine(u, onCheck) }
+    HorizontalDivider(color = Color(0xFFECD7C6))
 }
 
 @Composable
