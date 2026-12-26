@@ -60,6 +60,14 @@ class ScreenTest {
         rule.onNodeWithText("Kaspi: Jameson", substring = true).performClick()
         assertEquals(listOf("https://kaspi.kz/shop/p/10229"), opened)
     }
+    @Test fun categoryIconsCoverTheCatalog() {
+        val ids = listOf("whisky", "wine", "vodka", "sparkling", "beer", "cognac", "rum", "gin", "tequila", "liqueur", "vermouth", "brandy", "syrup")
+        val icons = ids.map(::categoryIcon)
+        assertEquals(ids.size, icons.distinct().size)
+        org.junit.Assert.assertFalse(categoryIcon("new-category") in icons)
+        icons.forEach { org.junit.Assert.assertNotNull(rule.activity.getDrawable(it)) }
+    }
+
     @Test fun alkogoShelfAndNavigation() {
         val cats = listOf("whisky" to "Виски", "wine" to "Вино", "vodka" to "Водка",
             "sparkling" to "Игристое", "beer" to "Пиво", "syrup" to "Сиропы")

@@ -166,8 +166,23 @@ fun SearchScreen(
     }
 }
 
-internal val glasses = linkedMapOf("whisky" to R.drawable.glass_0, "wine" to R.drawable.glass_1,
-    "vodka" to R.drawable.glass_2, "sparkling" to R.drawable.glass_3, "beer" to R.drawable.glass_4)
+private val shelfIcons = linkedMapOf(
+    "whisky" to ("Виски" to R.drawable.glass_0),
+    "wine" to ("Вино" to R.drawable.glass_1),
+    "vodka" to ("Водка" to R.drawable.glass_2),
+    "sparkling" to ("Игристое и шампанское" to R.drawable.glass_3),
+    "beer" to ("Пиво" to R.drawable.glass_4),
+    "cognac" to ("Коньяк" to R.drawable.glass_cognac),
+    "rum" to ("Ром" to R.drawable.glass_rum),
+    "gin" to ("Джин" to R.drawable.glass_gin),
+    "tequila" to ("Текила и мескаль" to R.drawable.glass_tequila),
+    "liqueur" to ("Ликёры и настойки" to R.drawable.glass_liqueur),
+    "vermouth" to ("Вермут и аперитив" to R.drawable.glass_vermouth),
+    "brandy" to ("Бренди и другое" to R.drawable.glass_brandy),
+    "syrup" to ("Сиропы" to R.drawable.glass_syrup),
+)
+
+internal fun categoryIcon(id: String): Int = shelfIcons[id]?.second ?: R.drawable.alkogo_icon
 
 @Composable
 private fun DrinkShelf(c: CatalogState, open: (Category) -> Unit, retry: () -> Unit) {
@@ -177,24 +192,22 @@ private fun DrinkShelf(c: CatalogState, open: (Category) -> Unit, retry: () -> U
         else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
     // При первом запуске полка доступна ещё до ответа сервера.
-    val defaults = listOf("Виски", "Вино", "Водка", "Игристое и шампанское", "Пиво")
     val available = sections.orEmpty().ifEmpty {
-        glasses.keys.mapIndexed { i, id -> Category(id, defaults[i], 0, null) }
+        shelfIcons.map { (id, entry) -> Category(id, entry.first, 0, null) }
     }
-    val sorted = available.sortedBy { glasses.keys.indexOf(it.id).let { n -> if (n < 0) 5 else n } }
+    val sorted = available.sortedBy { shelfIcons.keys.indexOf(it.id).let { n -> if (n < 0) shelfIcons.size else n } }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         val unit = (maxWidth / 5).coerceAtLeast(62.dp)
         Box(Modifier.fillMaxWidth().padding(top = 68.dp).height(14.dp).background(Brush.verticalGradient(
             listOf(Color.White, Color(0xFFEDBE8E), Color(0xFFFFE8C6), Color.White)), RoundedCornerShape(7.dp)))
         LazyRow {
             items(sorted, key = { it.id }) { x ->
-                val art = glasses[x.id]
-                Column(Modifier.width(if (x.id == "sparkling") unit * 1.36f else if (art == null) unit * 1.4f else unit * .91f)
+                val art = categoryIcon(x.id)
+                Column(Modifier.width(if (x.id == "sparkling") unit * 1.36f else if (x.title.length > 8) unit * 1.55f else unit * .91f)
                     .clickable { open(x) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (art != null) Image(painterResource(art), x.title, Modifier.height(76.dp).fillMaxWidth())
-                    else Photo(x.image, 50.dp, 76.dp)
+                    Image(painterResource(art), x.title, Modifier.height(76.dp).fillMaxWidth())
                     Text(if (x.id == "sparkling") "Шампанское" else x.title, Modifier.padding(top = 6.dp),
-                        fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp, overflow = TextOverflow.Ellipsis)
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

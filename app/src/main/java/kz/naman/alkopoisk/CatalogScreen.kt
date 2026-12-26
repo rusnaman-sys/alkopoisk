@@ -43,9 +43,7 @@ fun CategoryTile(c: Category, modifier: Modifier, onClick: () -> Unit) = Surface
     onClick, modifier.height(92.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onBackground,
 ) {
     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        val glass = glasses[c.id]
-        if (glass != null) Image(painterResource(glass), null, Modifier.size(48.dp, 72.dp))
-        else Photo(c.image, 48.dp, 72.dp)
+        Image(painterResource(categoryIcon(c.id)), null, Modifier.size(48.dp, 72.dp))
         Spacer(Modifier.width(10.dp))
         Column {
             Text(c.title, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
