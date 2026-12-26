@@ -79,6 +79,13 @@ class CoreTest {
         assertEquals(1, Products.group(l).size)
         assertEquals(listOf("L", "E"), Cart.add(emptyList(), l[0], l)[0].choices.map { it.store }) // чужую марку не подсовываем
     }
+    @Test fun checkout() {
+        for (s in Search.stores + Search.syrupStores) assertNotNull(s.name, Checkout.of(s.name)) // у каждого магазина есть «Оформить»
+        val l = Cart.change(Cart.add(emptyList(), x("A", "Виски Jameson 0,7 л", 100), emptyList()), "A/Виски Jameson 0,7 л", 2)
+        assertEquals("""[{"qty":3,"url":"A\/Виски Jameson 0,7 л"}]""".replace("\\/", "/"), Checkout.items(l).replace("\\/", "/"))
+        val r = FillResult.parse(org.json.JSONObject.quote("""{"ok":["a"],"bad":["b"],"error":null,"why":[]}"""))!!
+        assertEquals(setOf("a"), r.ok); assertEquals(setOf("b"), r.bad); assertNull(r.error); assertNull(FillResult.parse("null"))
+    }
     @Test fun query() {
         val q = Text.parse("виски Джек Дэниэлс 0,7")
         assertEquals(.7, q.volume!!, 0.0)

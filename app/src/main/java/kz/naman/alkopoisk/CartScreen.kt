@@ -57,7 +57,7 @@ fun CartBar(c: CartState, onOpen: () -> Unit) = Column {
 @Composable
 fun CartScreen(
     c: CartState, onBack: () -> Unit, onChange: (String, Int) -> Unit, onPick: (List<String>) -> Unit, onClear: () -> Unit,
-    onRefresh: () -> Unit, onShare: () -> Unit, open: (String) -> Unit,
+    onRefresh: () -> Unit, onShare: () -> Unit, open: (String) -> Unit, onCheckout: (String) -> Unit = {},
 ) = Column(Modifier.safeDrawingPadding()) {
     var ask by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -87,11 +87,14 @@ fun CartScreen(
                         Text(money(l.sumOf { it.sum }), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     }
                     l.forEach { i -> ItemRow(i, c, onChange, { u -> onPick(c.items.map { if (it.url == i.url) u else it.url }) }, open) }
+                    if (Checkout.of(store) != null) Button({ onCheckout(store) }, Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                        Text("Оформить в $store", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
         item(key = "note") {
-            Text(if (c.refreshing) "Проверяю свежие цены…" else "Доставка в сумму не входит. Нажми на напиток, чтобы открыть его в магазине и заказать там.", color = muted, fontSize = 13.sp)
+            Text(if (c.refreshing) "Проверяю свежие цены…" else "Доставка в сумму не входит. «Оформить» соберёт корзину на сайте магазина, адрес и оплата там.", color = muted, fontSize = 13.sp)
             if (!c.refreshing) TextButton(onRefresh) { Text("Проверить цены") }
         }
     }

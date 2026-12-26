@@ -90,6 +90,8 @@ data class CartState(
     val items: List<CartItem> = emptyList(), val open: Boolean = false, val refreshing: Boolean = false,
     /** Ссылки, цена которых подтверждена при последней проверке. */
     val live: Set<String> = emptySet(), val checked: Boolean = false,
+    /** Магазин, в котором сейчас оформляем заказ. */
+    val checkout: String? = null,
 ) {
     val count get() = items.sumOf { it.qty }
     val total get() = items.sumOf { it.sum }
@@ -117,6 +119,15 @@ class CartViewModel(app: Application) : AndroidViewModel(app) {
     fun pick(urls: List<String>) = edit { if (it.size == urls.size) Cart.pick(it, urls) else it }
     fun clear() { job?.cancel(); edit { emptyList() }; close() }
     fun close() = _state.update { it.copy(open = false) }
+
+    fun checkout(store: String) = _state.update { it.copy(checkout = store) }
+
+    /** Вернулись из магазина. [ordered] — заказ оформлен, его напитки больше не нужны. */
+    fun checkoutDone(ordered: Boolean) {
+        val s = _state.value.checkout
+        _state.update { it.copy(checkout = null) }
+        if (ordered && s != null) edit { l -> l.filter { it.offer.store != s } }
+    }
 
     /** Открыли корзину: цены могли устареть, проверяем каждую позицию вживую. */
     fun open() {
