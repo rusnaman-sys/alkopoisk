@@ -10,7 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,7 +22,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 class MainActivity : ComponentActivity() {
     private val vm: SearchViewModel by viewModels()
     private val cat: CatalogViewModel by viewModels()
+    private val cart: CartViewModel by viewModels()
 
+    @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val t = android.graphics.Color.TRANSPARENT
@@ -32,14 +34,21 @@ class MainActivity : ComponentActivity() {
             val u by vm.update.collectAsStateWithLifecycle()
             val c by cat.state.collectAsStateWithLifecycle()
             val list = key(c.category?.id, c.filter, c.sort) { rememberLazyListState() } // место в списке не теряется после карточки
-            BackHandler(enabled = s.query != null || c.category != null) { if (!cat.back()) vm.home() }
+            val k by cart.state.collectAsStateWithLifecycle()
+            BackHandler(enabled = k.open || s.query != null || c.category != null) { if (k.open) cart.close() else if (!cat.back()) vm.home() }
             AppTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val p = c.product
-                    when {
-                        p != null -> ProductScreen(p, { cat.back() }, cat::volume, cat::byLitre, ::open)
+                    val bar = k.items.isNotEmpty() && !k.open && !WindowInsets.isImeVisible
+                    Column {
+                    Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars) else Modifier.weight(1f)) { when {
+                        k.open -> CartScreen(k, cart::close, cart::change, cart::pick, cart::clear, cart::refresh, { share(Cart.text(k.items)) }, ::open)
+                        p != null -> ProductScreen(p, { cat.back() }, cat::volume, cat::byLitre, ::open, CartActions(k.counts, { cart.add(it, p.offers, p.product) }, cart::change))
                         c.category != null -> CategoryScreen(c, list, { cat.back() }, cat::filter, cat::sort, { cat.open(c.category!!) }, cat::open)
-                        else -> SearchScreen(s, vm::input, vm::search, vm::volume, vm::sort, vm::forget, ::open, u, vm::checkUpdate, { u.release?.let { open(it.url) } }, c, cat::open, cat::loadIndex)
+                        else -> SearchScreen(s, vm::input, vm::search, vm::volume, vm::sort, vm::forget, ::open, u, vm::checkUpdate, { u.release?.let { open(it.url) } }, c, cat::open, cat::loadIndex,
+                            CartActions(k.counts, { cart.add(it, s.offers) }, cart::change))
+                    } }
+                    if (bar) CartBar(k, cart::open)
                     }
                 }
             }
@@ -47,6 +56,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); vm.checkUpdate() }
+
+    private fun share(text: String) =
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
 
     private fun open(url: String) {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) { }

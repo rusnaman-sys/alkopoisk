@@ -51,6 +51,7 @@ fun SearchScreen(
     onSort: (Boolean) -> Unit, onForget: (String) -> Unit, open: (String) -> Unit,
     update: UpdateState = UpdateState(), onCheck: () -> Unit = {}, onUpdate: () -> Unit = {},
     catalog: CatalogState = CatalogState(), onCategory: (Category) -> Unit = {}, onRetryCatalog: () -> Unit = {},
+    cart: CartActions = CartActions(),
 ) {
     val focus = LocalFocusManager.current
     val go = { t: String -> focus.clearFocus(); onSearch(t) }
@@ -65,7 +66,7 @@ fun SearchScreen(
                 keyboardActions = KeyboardActions(onSearch = { go(s.input) }),
             )
             UpdateBanner(update, onUpdate)
-            if (s.query == null) Home(s, go, onForget, update, onCheck, catalog, onCategory, onRetryCatalog) else Results(s, onVolume, onSort, open)
+            if (s.query == null) Home(s, go, onForget, update, onCheck, catalog, onCategory, onRetryCatalog) else Results(s, onVolume, onSort, open, cart)
         }
     }
 }
@@ -105,7 +106,7 @@ private fun Home(s: UiState, go: (String) -> Unit, onForget: (String) -> Unit, u
 }
 
 @Composable
-private fun Results(s: UiState, onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit) = Column {
+private fun Results(s: UiState, onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit, cart: CartActions) = Column {
     if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
     LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (s.shown.isEmpty()) item(key = "empty") {
@@ -118,7 +119,7 @@ private fun Results(s: UiState, onVolume: (Double?) -> Unit, onSort: (Boolean) -
                 }, Modifier.padding(vertical = 32.dp), color = Muted, fontSize = 16.sp,
             )
         }
-        offers(s.volumes, s.volume, s.byLitre, s.shown, s.loading, onVolume, onSort, open) { null }
+        offers(s.volumes, s.volume, s.byLitre, s.shown, s.loading, onVolume, onSort, open, cart) { null }
         if (!s.loading && s.offers.size > 150) item(key = "wide") {
             Text("Запрос широкий, магазины отдали не весь список. Для точной цены укажи марку.", color = Muted, fontSize = 14.sp)
         }
@@ -129,7 +130,7 @@ private fun Results(s: UiState, onVolume: (Double?) -> Unit, onSort: (Boolean) -
 /** Кнопки объёма и сортировки, затем предложения: первое помечено как лучшее. */
 fun LazyListScope.offers(
     volumes: List<Pair<Double, Int>>, volume: Double?, byLitre: Boolean, shown: List<Offer>, loading: Boolean,
-    onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit, note: (Offer) -> String?,
+    onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit, cart: CartActions, note: (Offer) -> String?,
 ) {
     if (volumes.isNotEmpty()) item(key = "filters") {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,11 +142,11 @@ fun LazyListScope.offers(
             FilterChip(byLitre, { onSort(true) }, { Text("По цене за литр") })
         }
     }
-    items(shown.size, key = { shown[it].url }) { OfferRow(shown[it], it == 0, loading, open, note(shown[it])) }
+    items(shown.size, key = { shown[it].url }) { OfferRow(shown[it], it == 0, loading, open, note(shown[it]), cart) }
 }
 
 @Composable
-private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?) = Surface(
+private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?, cart: CartActions) = Surface(
     onClick = { open(o.url) }, shape = RoundedCornerShape(16.dp),
     color = if (best) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
     contentColor = MaterialTheme.colorScheme.onBackground,
@@ -164,6 +165,8 @@ private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (Strin
             Text(money(o.price), fontSize = if (best) 21.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             o.oldPrice?.let { Text(money(it), color = Muted, fontSize = 13.sp, textDecoration = TextDecoration.LineThrough, maxLines = 1) }
             o.perLitre?.let { Text(money(it) + "/л", color = Muted, fontSize = 12.sp, maxLines = 1) }
+            Spacer(Modifier.height(6.dp))
+            QtyControl(cart.counts[o.url] ?: 0, { cart.add(o) }) { cart.change(o.url, it) }
         }
     }
 }

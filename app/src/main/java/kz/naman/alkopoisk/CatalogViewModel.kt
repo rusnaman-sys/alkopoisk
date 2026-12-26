@@ -136,11 +136,7 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Ответ магазина: свежие цены заменяют каталожные, а чего магазин в поиске не показал, остаётся с пометкой каталога. */
 fun ProductState.merge(store: String, fresh: List<Offer>?): ProductState {
-    val old = offers.filter { it.store == store }
-    val known = old.associateBy { it.url }
-    val got = fresh.orEmpty().map { o -> if (o.volume == null) o.copy(volume = known[o.url]?.volume) else o }
-    val urls = got.map { it.url }.toSet()
-    val all = offers.filter { it.store != store } + got + old.filter { it.url !in urls }
+    val (all, urls) = mergeOffers(offers, store, fresh)
     return copy(
         offers = all, live = live + urls,
         stores = stores.map { if (it.name == store) it.copy(found = if (fresh == null) -1 else all.count { o -> o.store == store }) else it },

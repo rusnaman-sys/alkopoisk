@@ -49,7 +49,7 @@ fun CategoryTile(c: Category, modifier: Modifier, onClick: () -> Unit) = Surface
 }
 
 @Composable
-private fun Header(title: String, onBack: () -> Unit) = Row(Modifier.fillMaxWidth().padding(4.dp, 8.dp, 16.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Header(title: String, onBack: () -> Unit) = Row(Modifier.fillMaxWidth().padding(4.dp, 8.dp, 16.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
     Text(title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
@@ -104,7 +104,7 @@ private fun ProductRow(r: ListRow, onOpen: (Product) -> Unit) = Surface(
 }
 
 @Composable
-fun ProductScreen(p: ProductState, onBack: () -> Unit, onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit) = Column(Modifier.safeDrawingPadding()) {
+fun ProductScreen(p: ProductState, onBack: () -> Unit, onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit, cart: CartActions = CartActions()) = Column(Modifier.safeDrawingPadding()) {
     Header(p.product.name, onBack)
     Text(
         if (p.loading) "Проверяю свежие цены…" else "Цены проверены сейчас", Modifier.padding(start = 56.dp, bottom = 6.dp),
@@ -112,7 +112,7 @@ fun ProductScreen(p: ProductState, onBack: () -> Unit, onVolume: (Double?) -> Un
     )
     if (p.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
     LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        offers(p.volumes, p.volume, p.byLitre, p.shown, p.loading, onVolume, onSort, open) { o -> if (o.url in p.live || p.loading) null else "цена из каталога" }
+        offers(p.volumes, p.volume, p.byLitre, p.shown, p.loading, onVolume, onSort, open, cart) { o -> if (o.url in p.live || p.loading) null else "цена из каталога" }
         item(key = "stores") { Stores(p.stores, open) }
     }
 }

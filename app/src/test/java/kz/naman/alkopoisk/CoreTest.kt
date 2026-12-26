@@ -42,6 +42,26 @@ class CoreTest {
         assertEquals(setOf("1"), s.live); assertEquals(3, s.offers.size); assertEquals(900, s.offers.first { it.url == "1" }.price)
         assertEquals(listOf(2, -1), s.stores.map { it.found }); assertFalse(s.loading)
     }
+    private fun x(st: String, t: String, p: Int) = Offer(st, t, p, null, Text.volume(t), "$st/$t", null)
+    @Test fun cart() {
+        val j = listOf(x("A", "Виски Jameson 0,7 л", 100), x("B", "Jameson Irish Whiskey 0,7", 120), x("A", "Виски Jameson 1 л", 150), x("A", "Виски Jameson Orange 0,7 л", 90))
+        val b = listOf(x("A", "Водка Beluga 0,5 л", 80), x("B", "Водка Белуга 0.5L", 50))
+        var c = Cart.add(emptyList(), j[1], j)
+        assertEquals(2, c[0].product.offers.size) // другой объём и Orange не подмешались
+        c = Cart.add(c, j[1], j); c = Cart.add(c, b[0], b)
+        assertEquals(listOf(2, 1), c.map { it.qty }); assertEquals(320, c.sumOf { it.sum })
+        val best = Cart.cheapest(c); assertEquals(250, best.total); assertEquals(2, best.stores.size)
+        val one = Cart.oneStore(c)!!; assertEquals(280, one.total); assertEquals(listOf("A"), one.stores)
+        assertEquals(280, Cart.pick(c, one.urls).sumOf { it.sum })
+        assertEquals(c, Cart.load(Cart.save(c)))
+        val two = Cart.add(c, j[0], j); assertEquals(3, Cart.pick(two, Cart.cheapest(two).urls)[0].qty) // одинаковые сложились
+        assertEquals(1, Cart.change(c, b[0].url, -1).size)
+        val (r, live) = Cart.refresh(c[0], "B", listOf(j[1].copy(price = 110))); assertEquals(110, r.offer.price); assertEquals(setOf(j[1].url), live)
+        assertEquals(120, Cart.refresh(c[0], "B", emptyList()).first.offer.price) // пропал из выдачи, но из корзины не исчез
+        val nov = Offer("C", "Виски Jameson", 10, null, null, "c", null)
+        assertEquals(1, Cart.add(emptyList(), nov, j + nov)[0].product.offers.size)
+        assertNull(Cart.oneStore(Cart.add(c, nov, listOf(nov))))
+    }
     @Test fun query() {
         val q = Text.parse("виски Джек Дэниэлс 0,7")
         assertEquals(.7, q.volume!!, 0.0)
