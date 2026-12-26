@@ -90,6 +90,12 @@ fun SearchScreen(
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var saved by rememberSaveable { mutableStateOf(false) }
+    val drinks = LocalDrinks.current
+    val favorites = drinks.state
+    if (saved && s.query == null) DisposableEffect(Unit) {
+        drinks.refresh()
+        onDispose { drinks.stop() }
+    }
     BackHandler(saved && s.query == null) { saved = false }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(
         0f to Color(0xFFFEF9EF), .19f to Color(0xFFFEF9EF), .36f to Color(0xFFFFE6D1),
@@ -112,11 +118,27 @@ fun SearchScreen(
                     UpdateBanner(update, onUpdate)
                     if (!saved) DrinkShelf(catalog, onCategory, onRetryCatalog)
                 }
-                if (entries.isNotEmpty() || saved) item {
-                    Text(if (saved) "Избранное" else "Недавно искали", Modifier.padding(top = 16.dp),
-                        fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text(if (entries.isEmpty()) "Нажмите на сердце у запроса в истории." else
-                        "Цены на момент поиска. Нажмите для обновления.", color = Muted, fontSize = 12.sp)
+                if (saved) {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Мои товары", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            if (favorites.rows.isNotEmpty()) TextButton(drinks.refresh, enabled = !favorites.busy) {
+                                Text(if (favorites.busy) "Проверяю…" else "Обновить цены")
+                            }
+                        }
+                        if (favorites.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (favorites.rows.isEmpty()) Text("Нажмите на сердечко на карточке товара в каталоге или поиске.",
+                            Modifier.padding(top = 8.dp), color = Muted, fontSize = 14.sp)
+                    }
+                    items(favorites.rows, key = { "drink:" + it.item.url + ":" + it.item.volume }) { row ->
+                        Spacer(Modifier.height(10.dp))
+                        DrinkCard(row, open)
+                    }
+                }
+                if (entries.isNotEmpty()) item {
+                    Text(if (saved) "Сохранённые запросы" else "Недавно искали", Modifier.padding(top = 16.dp),
+                        fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("Цены на момент поиска. Нажмите для обновления.", color = Muted, fontSize = 12.sp)
                 }
                 items(entries, key = { "entry:$it" }) { h ->
                     SearchEntry(h, s.previews[h], h in s.stars, { go(h) }, { onStar(h) }, if (saved) null else ({ onForget(h) }))
@@ -267,7 +289,7 @@ private fun Results(s: UiState, onVolume: (Double?) -> Unit, onSort: (Boolean) -
 /** Кнопки объёма и сортировки, затем предложения: первое помечено как лучшее. */
 fun LazyListScope.offers(
     volumes: List<Pair<Double, Int>>, volume: Double?, byLitre: Boolean, shown: List<Offer>, loading: Boolean,
-    onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit, cart: CartActions, note: (Offer) -> String?,
+    onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit, cart: CartActions, product: kz.naman.alkopoisk.core.Product? = null, note: (Offer) -> String?,
 ) {
     if (volumes.isNotEmpty()) item(key = "filters") {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -279,11 +301,11 @@ fun LazyListScope.offers(
             FilterChip(byLitre, { onSort(true) }, { Text("По цене за литр") })
         }
     }
-    items(shown.size, key = { shown[it].url }) { OfferRow(shown[it], it == 0, loading, open, note(shown[it]), cart, shown) }
+    items(shown.size, key = { shown[it].url }) { OfferRow(shown[it], it == 0, loading, open, note(shown[it]), cart, shown, product) }
 }
 
 @Composable
-private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?, cart: CartActions, all: List<Offer>) {
+private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?, cart: CartActions, all: List<Offer>, product: kz.naman.alkopoisk.core.Product?) {
     var big by rememberSaveable { mutableStateOf(false) }
     val qty = @Composable { QtyControl(cart.counts[o.url] ?: 0, { cart.add(o) }) { cart.change(o.url, it) } }
     if (big) OfferViewer(o, o.image, all, open, { big = false }, qty)
@@ -293,7 +315,10 @@ private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (Strin
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Photo(o.image, 60.dp, 84.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Photo(o.image, 60.dp, 84.dp)
+                DrinkHeart(o, all, product)
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 if (best) Text(if (provisional) "Пока дешевле всех" else "Лучшая цена", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

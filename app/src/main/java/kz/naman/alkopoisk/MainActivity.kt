@@ -23,6 +23,7 @@ import kz.naman.alkopoisk.core.Magnum
 class MainActivity : ComponentActivity() {
     private val vm: SearchViewModel by viewModels()
     private val cat: CatalogViewModel by viewModels()
+    private val drinks: DrinksViewModel by viewModels()
     private val cart: CartViewModel by viewModels()
 
     @OptIn(ExperimentalLayoutApi::class)
@@ -38,6 +39,10 @@ class MainActivity : ComponentActivity() {
             val list = key(c.category?.id, c.filter, c.sort) { rememberLazyListState() } // место в списке не теряется после карточки
             val k by cart.state.collectAsStateWithLifecycle()
             BackHandler(enabled = k.open || s.query != null || c.category != null) { if (k.open) cart.close() else if (!cat.back()) vm.home() }
+            val favorites by drinks.state.collectAsStateWithLifecycle()
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalDrinks provides DrinkActions(favorites, drinks::toggle, drinks::refresh, drinks::stop)
+            ) {
             AppTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val p = c.product
@@ -54,6 +59,7 @@ class MainActivity : ComponentActivity() {
                     if (bar) CartBar(k, cart::open)
                     }
                 }
+            }
             }
         }
     }

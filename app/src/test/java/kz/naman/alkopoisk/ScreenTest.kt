@@ -1,6 +1,7 @@
 package kz.naman.alkopoisk
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import kz.naman.alkopoisk.core.CatalogIndex
@@ -30,6 +31,49 @@ class ScreenTest {
         f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun show(s: UiState, u: UpdateState = UpdateState(checked = true)) = rule.setContent { AppTheme { SearchScreen(s, {}, {}, {}, {}, {}, {}, u) } }
+
+    @Test fun favoriteDrinksKeepVolumeAndBaseline() {
+        val app = rule.activity.application
+        val vm = DrinksViewModel(app)
+        val a = o("XO", "Виски Jameson 0,7 л", 9900, null, .7, "https://newxo.kz/a")
+        val b = a.copy(volume = 1.0, url = "https://newxo.kz/b", price = 12000)
+        val both = listOf(a,b)
+        vm.toggle(a, both, null)
+        vm.toggle(b, both, null)
+        val restored = DrinksViewModel(app)
+        assertEquals(2, restored.state.value.rows.size)
+        val first = restored.state.value.rows.single { it.matches(a) }
+        assertEquals(false, first.matches(b))
+        assertEquals(0, first.merge("XO", listOf(b.copy(price = 1))).drop)
+        val fresh = first.merge("XO", listOf(a.copy(price = 9000)))
+        assertEquals(900, fresh.drop)
+        val saved = readDrinks(saveDrinks(listOf(fresh))).single()
+        assertEquals(9900, saved.initial)
+        assertEquals(0, saved.drop)
+        restored.toggle(a, both, null)
+        assertEquals(1.0, restored.state.value.rows.single().item.volume)
+        restored.toggle(b, both, null)
+        assertEquals(0, DrinksViewModel(app).state.value.rows.size)
+    }
+
+    @Test fun favoriteFromSearchAndRemoveFromSaved() {
+        val vm = DrinksViewModel(rule.activity.application)
+        val offer = o("XO", "Виски Jameson", 9900, null, .7, "https://newxo.kz/a")
+        val screen = androidx.compose.runtime.mutableStateOf(UiState("j", "j", listOf(offer)))
+        rule.setContent {
+            val state = vm.state.collectAsState()
+            androidx.compose.runtime.CompositionLocalProvider(LocalDrinks provides DrinkActions(state.value, vm::toggle)) {
+                AppTheme { SearchScreen(screen.value, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        rule.onNodeWithContentDescription("Добавить товар в избранное").performClick()
+        rule.onNodeWithContentDescription("Убрать товар из избранного").assertExists()
+        rule.runOnIdle { screen.value = UiState() }
+        rule.onNodeWithText("Избранное").performClick()
+        rule.onNodeWithText(offer.title).assertExists()
+        rule.onNodeWithContentDescription("Убрать товар из избранного").performClick()
+        rule.onNodeWithText(offer.title).assertDoesNotExist()
+    }
 
     @Test fun results() {
         show(UiState("jameson", "jameson", listOf(

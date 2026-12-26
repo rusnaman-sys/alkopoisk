@@ -106,6 +106,8 @@ private fun ProductRow(r: ListRow, onOpen: (Product) -> Unit) {
             }
             Spacer(Modifier.width(10.dp))
             Column(horizontalAlignment = Alignment.End) {
+                r.product.offers.filter { r.volume == null || it.volume == r.volume }
+                    .minByOrNull { it.price }?.let { DrinkHeart(it, r.product.offers, r.product) }
                 Text(from, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 r.volume?.let { Text("за " + litres(it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
             }
@@ -122,7 +124,7 @@ fun ProductScreen(p: ProductState, onBack: () -> Unit, onVolume: (Double?) -> Un
     )
     if (p.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
     LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        offers(p.volumes, p.volume, p.byLitre, p.shown, p.loading, onVolume, onSort, open, cart) { o -> if (o.url in p.live || p.loading) null else "цена из каталога" }
+        offers(p.volumes, p.volume, p.byLitre, p.shown, p.loading, onVolume, onSort, open, cart, p.product) { o -> if (o.url in p.live || p.loading) null else "цена из каталога" }
         item(key = "stores") { Stores(p.stores, open) }
     }
 }
