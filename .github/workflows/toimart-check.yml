@@ -1,4 +1,4 @@
-name: Toimart storefront check
+name: Toimart check
 on:
   push:
     branches: [toimart-check]
@@ -8,6 +8,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: |
-          pip install -q beautifulsoup4 requests
-          python tools/check_toimart.py
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14" }
+      - env: { TOIMART_CHECK: "1" }
+        run: gradle :catalog:compileKotlin :app:testDebugUnitTest --tests '*ToimartTest' --no-daemon

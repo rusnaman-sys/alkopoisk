@@ -100,7 +100,11 @@ fun main(a: Array<String>) = runBlocking {
     val found: Map<String, List<Offer>> = if (raw?.exists() == true) JSONObject(raw.readText()).let { j -> sections.associate { s -> s.id to j.getJSONArray(s.id).map { CatalogJson.offer(it as JSONObject) } } }
     else crawl().also { m -> raw?.writeText(JSONObject().apply { m.forEach { (k, v) -> put(k, JSONArray(v.map { CatalogJson.offer(it) })) } }.toString()) }
     val mag = magnum(File(out, "magnum.json"))
-    val all = found.mapValues { (k, v) -> v + mag[k].orEmpty() }
+    val tm = try { Toimart.catalog() } catch (e: java.io.IOException) {
+        System.err.println("TOIMART: $e")
+        emptyMap()
+    }
+    val all = found.mapValues { (k, v) -> v + mag[k].orEmpty() + tm[k].orEmpty() }
     volumes(all, known, a.getOrNull(1)?.toInt() ?: 400)
     volFile.writeText(JSONObject(known as Map<*, *>).toString())
 
