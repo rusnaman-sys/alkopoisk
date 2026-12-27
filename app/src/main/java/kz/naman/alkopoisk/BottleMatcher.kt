@@ -29,6 +29,10 @@ private fun gtin(s: String) = s.padStart(14, '0')
 internal fun compatibleCode(code: String?, other: String?) =
     code == null || other.isNullOrBlank() || gtin(code) == gtin(other)
 
+// A different size normally has its own GTIN. Keep it available for manual selection.
+internal fun BottleMatch.includes(offer: kz.naman.alkopoisk.core.Offer): Boolean =
+    volume == null || (offer.volume != null && offer.volume != volume) || compatibleCode(code, offer.barcode)
+
 internal class BottleMatcher(label: BottleLabel) {
     private val codes = label.codes.filter { it.length in listOf(8, 12, 13, 14) && it.all(Char::isDigit) }.map(::gtin).toSet()
     private val size = labelSize(label.text)
@@ -41,12 +45,12 @@ internal class BottleMatcher(label: BottleLabel) {
             val v = same.mapNotNull { it.volume }.distinct().singleOrNull()
             return BottleMatch(p.copy(image = exact.image ?: p.image), v, code, 10000)
         }
-        if (tokens.isEmpty() || (size != null && p.offers.none { it.volume == size })) return null
+        if (tokens.isEmpty()) return null
         val name = words(p.name)
         val matches = name.intersect(tokens)
         if (matches.none { it.first().isLetter() }) return null
         val score = matches.sumOf { it.length + 6 } * 10 - (name.size - matches.size) * 12
-        return BottleMatch(p, size, null, score)
+        return BottleMatch(p, size?.takeIf { v -> p.offers.any { it.volume == v } }, null, score)
     }
 }
 

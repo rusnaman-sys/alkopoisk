@@ -15,7 +15,11 @@ class BottleMatcherTest {
         assertNull(hit.code)
         assertNull(reader.match(bottle.copy(name = "Jack Daniel's")))
         assertTrue(hit.score > reader.match(bottle.copy(name = "Jameson Black Barrel"))!!.score)
-        assertNull(BottleMatcher(BottleLabel(emptySet(), "JAMESON 1 L")).match(bottle))
+        for (label in listOf("JAMESON 1 L", "JAMESON")) {
+            val found = BottleMatcher(BottleLabel(emptySet(), label)).match(bottle)!!
+            assertEquals("Jameson", found.product.name)
+            assertNull(found.volume)
+        }
         assertNull(BottleMatcher(BottleLabel(emptySet(), "IRISH WHISKEY 40%")).match(bottle))
     }
 
@@ -25,6 +29,17 @@ class BottleMatcherTest {
         assertEquals(0.7, hit.volume!!, 0.001)
         assertFalse(compatibleCode(hit.code, "5099873089798"))
         assertTrue(compatibleCode(hit.code, "05011007003005"))
+    }
+
+    @Test fun keepOtherSizesWhenBarcodeDiffers() {
+        val original = bottle.offers.first()
+        val large = original.copy(volume = 1.0, barcode = "5011007003043", url = "large")
+        val p = bottle.copy(offers = listOf(original, large))
+        val match = BottleMatcher(BottleLabel(setOf("5011007003005"), "")).match(p)!!
+        val offers = p.offers.filter(match::includes)
+        assertEquals(2, offers.size)
+        val state = ProductState(p, offers, emptyList(), pickedVolume = 1.0, volumeTouched = true)
+        assertEquals(listOf(large), state.shown)
     }
 
     @Test fun volumeUnits() {

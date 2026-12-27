@@ -128,16 +128,16 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openBottle(hit: BottleMatch) {
         val p = hit.product
-        openProduct(p.copy(offers = p.offers.filter { compatibleCode(hit.code, it.barcode) }), hit.code)
+        openProduct(p.copy(offers = p.offers.filter(hit::includes)), hit)
         volume(hit.volume)
     }
 
-    private fun openProduct(p: Product, code: String?) {
+    private fun openProduct(p: Product, hit: BottleMatch?) {
         liveJob?.cancel()
         val q = Products.query(p)
         _state.update { it.copy(product = ProductState(p, p.offers, Search.storesFor(q).map { s -> StoreStatus(s.name, s.humanUrl(q.searches.first()), null) })) }
         liveJob = viewModelScope.launch {
-            Search.all(q, { Products.fits(p, it.title) && compatibleCode(code, it.barcode) }) { store, r ->
+            Search.all(q, { Products.fits(p, it.title) && hit?.includes(it) != false }) { store, r ->
                 product { st -> if (st.product != p) st else st.merge(store.name, r.getOrNull()) }
             }
         }

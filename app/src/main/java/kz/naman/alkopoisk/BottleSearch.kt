@@ -100,8 +100,8 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                 matches = result.hits
                 message = when {
                     matches.isEmpty() -> "Совпадений нет. Попробуйте другую сторону бутылки или введите название."
-                    matches.first().code != null -> "Совпадение по штрихкоду. Проверьте объём и упаковку."
-                    else -> "Похожие товары по этикетке. Выберите свою бутылку и проверьте объём."
+                    matches.first().code != null -> "Совпадение по штрихкоду. Объём можно выбрать в карточке."
+                    else -> "Выберите напиток. Объём можно указать в карточке."
                 } + if (result.incomplete) " Часть каталога недоступна." else ""
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
@@ -125,7 +125,7 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(busy)
             } else {
-                Text(message.ifEmpty { "Снимите крупно штрихкод или этикетку с названием и объёмом. Фото обрабатывается на телефоне." })
+                Text(message.ifEmpty { "Снимите крупно штрихкод или этикетку с названием. Объём указывать не нужно. Фото обрабатывается на телефоне." })
                 matches.forEach { hit ->
                     Row(Modifier.fillMaxWidth().clickable { dismiss(); choose(hit) }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +133,9 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(hit.product.name, style = MaterialTheme.typography.titleSmall)
-                            Text(hit.volume?.let { litres(it) } ?: "Уточните объём", style = MaterialTheme.typography.bodySmall)
+                            val sizes = hit.product.offers.mapNotNull { it.volume }.distinct().sorted()
+                            Text(sizes.joinToString(" · ") { litres(it) }.ifEmpty { "Смотреть цены" },
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     HorizontalDivider()
@@ -152,7 +154,7 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                     catch (_: Exception) { pending = false; message = "Не удалось открыть галерею." }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Выбрать фото") }
                 if (message.isNotEmpty()) {
-                    OutlinedTextField(query, { query = it }, label = { Text("Название и объём") }, singleLine = true)
+                    OutlinedTextField(query, { query = it }, label = { Text("Название напитка") }, singleLine = true)
                     TextButton(onClick = { val q = query.trim(); dismiss(); search(q) }, enabled = query.isNotBlank()) { Text("Искать по названию") }
                 }
             }
