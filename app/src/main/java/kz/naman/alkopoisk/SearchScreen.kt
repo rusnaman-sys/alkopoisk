@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.LocationOn
@@ -127,7 +128,7 @@ fun SearchScreen(
                             }
                         }
                         if (favorites.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (favorites.rows.isEmpty()) Text("Нажмите на сердечко на карточке товара в каталоге или поиске.",
+                        if (favorites.rows.isEmpty()) Text("Откройте карточку товара и нажмите на сердечко вверху.",
                             Modifier.padding(top = 8.dp), color = Muted, fontSize = 14.sp)
                     }
                     items(favorites.rows, key = { "drink:" + it.item.url + ":" + it.item.volume }) { row ->
@@ -256,7 +257,7 @@ private fun SearchEntry(query: String, preview: SearchPreview?, star: Boolean, s
             }
         }
         Column {
-            IconButton(toggle) { Icon(Icons.Default.Favorite, if (star) "Убрать из избранного" else "В избранное",
+            IconButton(toggle) { Icon(Icons.Default.Star, if (star) "Убрать из избранного" else "В избранное",
                 Modifier.size(20.dp), tint = if (star) Gold else Color(0xFFAD998A)) }
             if (forget != null) IconButton(forget) { Icon(Icons.Default.Close, "Убрать $query", Modifier.size(18.dp)) }
         }
@@ -308,17 +309,14 @@ fun LazyListScope.offers(
 private fun OfferRow(o: Offer, best: Boolean, provisional: Boolean, open: (String) -> Unit, note: String?, cart: CartActions, all: List<Offer>, product: kz.naman.alkopoisk.core.Product?) {
     var big by rememberSaveable { mutableStateOf(false) }
     val qty = @Composable { QtyControl(cart.counts[o.url] ?: 0, { cart.add(o) }) { cart.change(o.url, it) } }
-    if (big) OfferViewer(o, o.image, all, open, { big = false }, qty)
+    if (big) OfferViewer(o, o.image, all, open, { big = false }, product, qty)
     Surface(
         onClick = { big = true }, shape = RoundedCornerShape(16.dp),
         color = if (best) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Photo(o.image, 60.dp, 84.dp)
-                DrinkHeart(o, all, product)
-            }
+            Photo(o.image, 60.dp, 84.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 if (best) Text(if (provisional) "Пока дешевле всех" else "Лучшая цена", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

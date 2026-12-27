@@ -66,11 +66,15 @@ class ScreenTest {
                 AppTheme { SearchScreen(screen.value, {}, {}, {}, {}, {}, {}) }
             }
         }
+        rule.onNodeWithContentDescription("Добавить товар в избранное").assertDoesNotExist()
+        rule.onNodeWithText(offer.title).performClick()
         rule.onNodeWithContentDescription("Добавить товар в избранное").performClick()
         rule.onNodeWithContentDescription("Убрать товар из избранного").assertExists()
+        rule.onNodeWithContentDescription("Закрыть фото").performClick()
         rule.runOnIdle { screen.value = UiState() }
         rule.onNodeWithText("Избранное").performClick()
-        rule.onNodeWithText(offer.title).assertExists()
+        rule.onNodeWithContentDescription("Убрать товар из избранного").assertDoesNotExist()
+        rule.onNodeWithText(offer.title).performClick()
         rule.onNodeWithContentDescription("Убрать товар из избранного").performClick()
         rule.onNodeWithText(offer.title).assertDoesNotExist()
     }

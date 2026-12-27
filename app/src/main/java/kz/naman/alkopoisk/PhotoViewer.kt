@@ -52,6 +52,7 @@ fun siteLabel(store: String) = if (store == Magnum.name) "Открыть в Kasp
 @Composable
 fun PhotoViewer(
     offers: List<Offer>, image: String?, title: String, price: String, head: String, button: String, onButton: () -> Unit, onClose: () -> Unit, controls: (@Composable () -> Unit)? = null,
+    favorite: (@Composable () -> Unit)? = null,
 ) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     var full by rememberSaveable { mutableStateOf(false) }
@@ -60,6 +61,7 @@ fun PhotoViewer(
         Column(Modifier.safeDrawingPadding().padding(16.dp, 4.dp, 16.dp, 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(head, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                favorite?.invoke()
                 IconButton(onClose) { Icon(Icons.Default.Close, "Закрыть фото") }
             }
             if (image != null) ZoomPhoto(image, Modifier.weight(1f).fillMaxWidth()) { full = !full }
@@ -100,8 +102,8 @@ fun PhotoViewer(
 
 /** Просмотр одного предложения; [all] — соседние, среди них ищем тот же напиток, если у магазина нет описания. */
 @Composable
-fun OfferViewer(o: Offer, image: String?, all: List<Offer>, open: (String) -> Unit, onClose: () -> Unit, controls: @Composable () -> Unit) =
-    PhotoViewer(remember(o.url) { Abouts.similar(o, all) }, image, o.title, money(o.price), o.store, siteLabel(o.store), { open(o.url) }, onClose, controls)
+fun OfferViewer(o: Offer, image: String?, all: List<Offer>, open: (String) -> Unit, onClose: () -> Unit, product: kz.naman.alkopoisk.core.Product? = null, controls: @Composable () -> Unit) =
+    PhotoViewer(remember(o.url) { Abouts.similar(o, all) }, image, o.title, money(o.price), o.store, siteLabel(o.store), { open(o.url) }, onClose, controls, favorite = { DrinkHeart(o, all, product) })
 
 @Composable
 private fun ZoomPhoto(url: String, modifier: Modifier, onTap: () -> Unit) {

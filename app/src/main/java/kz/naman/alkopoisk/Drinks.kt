@@ -137,9 +137,13 @@ fun DrinkCard(row: SavedDrink, open: (String) -> Unit) {
     val p = item.product
     val prices = p.offers.sortedWith(compareBy<Offer>({ it.url !in row.live }, { it.price })).distinctBy { it.store }
     var expanded by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf(false) }
+    if (viewing) PhotoViewer(p.offers, p.image, item.offer.title, money(item.offer.price),
+        item.offer.store, siteLabel(item.offer.store), { open(item.offer.url) }, { viewing = false },
+        favorite = { DrinkHeart(item.offer, p.offers, p) })
     Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFFFFFBF6)) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { viewing = true }, verticalAlignment = Alignment.CenterVertically) {
                 Photo(p.image, 52.dp, 74.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -147,7 +151,6 @@ fun DrinkCard(row: SavedDrink, open: (String) -> Unit) {
                     item.volume?.let { Text(litres(it), color = Color(0xFF71584D)) }
                     if (row.drop > 0) Text("↓ " + money(row.drop) + " с добавления", color = Color(0xFF167043), fontSize = 13.sp)
                 }
-                DrinkHeart(item.offer, p.offers, p)
             }
             prices.take(if (expanded) prices.size else 3).forEach { o ->
                 Row(Modifier.fillMaxWidth().clickable { open(o.url) }.heightIn(min = 48.dp),

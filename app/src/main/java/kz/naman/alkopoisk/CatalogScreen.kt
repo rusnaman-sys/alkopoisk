@@ -53,9 +53,10 @@ fun CategoryTile(c: Category, modifier: Modifier, onClick: () -> Unit) = Surface
 }
 
 @Composable
-fun Header(title: String, onBack: () -> Unit) = Row(Modifier.fillMaxWidth().padding(4.dp, 8.dp, 16.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Header(title: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) = Row(Modifier.fillMaxWidth().padding(4.dp, 8.dp, 16.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
-    Text(title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(title, Modifier.weight(1f), fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    action?.invoke()
 }
 
 @Composable
@@ -89,7 +90,11 @@ private fun ProductRow(r: ListRow, onOpen: (Product) -> Unit) {
     var big by rememberSaveable { mutableStateOf(false) }
     val from = (if (r.product.offers.size > 1) "от " else "") + money(r.from)
     if (big) PhotoViewer(r.product.offers, r.product.image, r.product.name, from + (r.volume?.let { " за " + litres(it) } ?: ""), if (r.product.stores > 1) plural(r.product.stores, "магазин", "магазина", "магазинов") else r.product.offers.first().store,
-        "Цены и магазины", { big = false; onOpen(r.product) }, { big = false })
+        "Цены и магазины", { big = false; onOpen(r.product) }, { big = false },
+        favorite = {
+            r.product.offers.filter { r.volume == null || it.volume == r.volume }
+                .minByOrNull { it.price }?.let { DrinkHeart(it, r.product.offers, r.product) }
+        })
     Surface(
         { onOpen(r.product) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
@@ -106,8 +111,6 @@ private fun ProductRow(r: ListRow, onOpen: (Product) -> Unit) {
             }
             Spacer(Modifier.width(10.dp))
             Column(horizontalAlignment = Alignment.End) {
-                r.product.offers.filter { r.volume == null || it.volume == r.volume }
-                    .minByOrNull { it.price }?.let { DrinkHeart(it, r.product.offers, r.product) }
                 Text(from, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 r.volume?.let { Text("за " + litres(it), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
             }
@@ -117,7 +120,9 @@ private fun ProductRow(r: ListRow, onOpen: (Product) -> Unit) {
 
 @Composable
 fun ProductScreen(p: ProductState, onBack: () -> Unit, onVolume: (Double?) -> Unit, onSort: (Boolean) -> Unit, open: (String) -> Unit, cart: CartActions = CartActions()) = Column(Modifier.safeDrawingPadding()) {
-    Header(p.product.name, onBack)
+    Header(p.product.name, onBack) {
+        p.shown.minByOrNull { it.price }?.let { DrinkHeart(it, p.offers, p.product) }
+    }
     Text(
         if (p.loading) "Проверяю свежие цены…" else "Цены проверены сейчас", Modifier.padding(start = 56.dp, bottom = 6.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
