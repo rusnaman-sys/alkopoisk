@@ -61,7 +61,11 @@ private suspend fun recognize(context: Context, uri: Uri): BottleLabel = withCon
         }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptySet<String>() }
     val text = try {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).use { it.process(image).await().text }
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).use { reader ->
+            reader.process(image).await().textBlocks.flatMap { it.lines }
+                .sortedByDescending { it.boundingBox?.height() ?: 0 }
+                .joinToString("\n") { it.text }
+        }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { "" }
     BottleLabel(codes, text)
 }
@@ -95,13 +99,15 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                     message = "Не удалось прочитать этикетку. Снимите её крупнее или сфотографируйте штрихкод."
                     return@launch
                 }
+                query = labelQuery(label.text)
                 busy = "Сравниваю с каталогом Алматы…"
                 val result = findBottles(CatalogRepo(File(context.filesDir, "catalog")), label)
                 matches = result.hits
                 message = when {
-                    matches.isEmpty() -> "Совпадений нет. Попробуйте другую сторону бутылки или введите название."
+                    matches.isEmpty() && query.isNotEmpty() -> "В каталоге совпадений нет. Проверьте название и поищите в магазинах."
+                    matches.isEmpty() -> "Марку не удалось определить. Снимите штрихкод или введите название."
                     matches.first().code != null -> "Совпадение по штрихкоду. Объём можно выбрать в карточке."
-                    else -> "Выберите напиток. Объём можно указать в карточке."
+                    else -> "Похожие названия. Проверьте марку и сорт. Объём можно выбрать в карточке."
                 } + if (result.incomplete) " Часть каталога недоступна." else ""
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
@@ -126,6 +132,10 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                 Text(busy)
             } else {
                 Text(message.ifEmpty { "Снимите крупно штрихкод или этикетку с названием. Объём указывать не нужно. Фото обрабатывается на телефоне." })
+                if (message.isNotEmpty() && matches.firstOrNull()?.code == null) {
+                    OutlinedTextField(query, { query = it }, label = { Text("Название напитка") }, singleLine = true)
+                    TextButton(onClick = { val q = query.trim(); dismiss(); search(q) }, enabled = query.isNotBlank()) { Text("Искать в магазинах") }
+                }
                 matches.forEach { hit ->
                     Row(Modifier.fillMaxWidth().clickable { dismiss(); choose(hit) }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -153,10 +163,7 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                     try { pending = true; gallery.launch("image/*") }
                     catch (_: Exception) { pending = false; message = "Не удалось открыть галерею." }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Выбрать фото") }
-                if (message.isNotEmpty()) {
-                    OutlinedTextField(query, { query = it }, label = { Text("Название напитка") }, singleLine = true)
-                    TextButton(onClick = { val q = query.trim(); dismiss(); search(q) }, enabled = query.isNotBlank()) { Text("Искать по названию") }
-                }
+
             }
         }
     }, confirmButton = { TextButton(onClick = ::dismiss) { Text("Закрыть") } })

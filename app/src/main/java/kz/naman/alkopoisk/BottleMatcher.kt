@@ -33,10 +33,42 @@ internal fun compatibleCode(code: String?, other: String?) =
 internal fun BottleMatch.includes(offer: kz.naman.alkopoisk.core.Offer): Boolean =
     volume == null || (offer.volume != null && offer.volume != volume) || compatibleCode(code, offer.barcode)
 
+// Grape, geography and release descriptions cannot identify a producer.
+private val descriptors = ("vinedos vinedo vina vineyard vineyards winery estate bodega bodegas special release " +
+    "valle valley central chile chileno argentina france italy spain australia new zealand " +
+    "reserva gran grand selection collection vintage bottled sauvignon blanc blanche cabernet " +
+    "merlot chardonnay riesling syrah shiraz malbec pinot noir grigio gris prosecco rose rosso bianco " +
+    "red white sparkling sweet semi sec brut extra doc docg aoc").split(' ').toSet()
+private val weakNames = setOf("santa", "santo", "san", "saint", "chateau", "domaine", "villa", "casa")
+private val grapes = listOf("sauvignon blanc", "cabernet sauvignon", "pinot noir", "pinot grigio",
+    "pinot gris", "merlot", "chardonnay", "riesling", "syrah", "shiraz", "malbec")
+
+private fun identity(line: String) = words(line).filter { it.first().isLetter() && it !in descriptors }
+
+// Lines arrive in descending order of letter height. Reconstruct an editable search term.
+internal fun labelQuery(text: String): String {
+    val lines = text.lines().map { units.replace(it, " ").trim() }
+    val parts = lines.map(::identity)
+    val i = parts.indexOfFirst { line -> line.any { it !in weakNames } }
+    if (i < 0) return ""
+    val prefix = if (parts[i].size == 1) {
+        parts.firstOrNull { it.size == 1 && it.first() in weakNames }.orEmpty()
+    } else emptyList()
+    val brand = (prefix + parts[i]).distinct().take(5)
+    val tokens = words(text)
+    val grape = grapes.firstOrNull { tokens.containsAll(it.split(' ')) }
+    return (brand + listOfNotNull(grape)).joinToString(" ") { word ->
+        word.split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) }
+    }
+}
+
 internal class BottleMatcher(label: BottleLabel) {
     private val codes = label.codes.filter { it.length in listOf(8, 12, 13, 14) && it.all(Char::isDigit) }.map(::gtin).toSet()
     private val size = labelSize(label.text)
     private val tokens = words(units.replace(label.text, " ").replace(Regex("""\d+\s*%"""), " "))
+    private val query = labelQuery(label.text)
+    private val brand = identity(query)
+    private val variety = words(query).intersect(descriptors)
     fun match(p: Product): BottleMatch? {
         val exact = p.offers.firstOrNull { o -> o.barcode?.let { gtin(it) in codes } == true }
         if (exact != null) {
@@ -45,8 +77,9 @@ internal class BottleMatcher(label: BottleLabel) {
             val v = same.mapNotNull { it.volume }.distinct().singleOrNull()
             return BottleMatch(p.copy(image = exact.image ?: p.image), v, code, 10000)
         }
-        if (tokens.isEmpty()) return null
+        if (brand.isEmpty()) return null
         val name = words(p.name)
+        if (!name.containsAll(brand) || !name.containsAll(variety)) return null
         val matches = name.intersect(tokens)
         if (matches.none { it.first().isLetter() }) return null
         val score = matches.sumOf { it.length + 6 } * 10 - (name.size - matches.size) * 12

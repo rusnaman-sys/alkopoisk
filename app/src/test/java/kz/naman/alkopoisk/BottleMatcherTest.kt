@@ -42,6 +42,20 @@ class BottleMatcherTest {
         assertEquals(listOf(large), state.shown)
     }
 
+    @Test fun producerAndVarietyMustMatch() {
+        val text = "SANTA LUCIA\nVINEDOS\nSPECIAL RELEASE\nSAUVIGNON BLANC 2021\nVALLE CENTRAL CHILE"
+        val reader = BottleMatcher(BottleLabel(emptySet(), text))
+        assertEquals("Santa Lucia Sauvignon Blanc", labelQuery(text))
+        for (name in listOf("Montes Reserva Sauvignon Blanc Valle Central DO",
+            "Espiritu de Chile Sauvignon Blanc", "Santa Barbara Animale Celeste Sauvignon Blanc",
+            "Santa Lucia Toscana bianco", "Castellani Santa Lucia Rosso", "Santa Lucia Cabernet Sauvignon")) {
+            assertNull(name, reader.match(bottle.copy(name = name)))
+        }
+        assertNotNull(reader.match(bottle.copy(name = "Viñedos Santa Lucía Special Release Sauvignon Blanc")))
+        assertEquals("", labelQuery("SAUVIGNON BLANC\nVALLE CENTRAL CHILE"))
+        assertEquals("Santa Lucia Sauvignon Blanc", labelQuery("SANTA\nLUCIA\nSAUVIGNON BLANC"))
+    }
+
     @Test fun volumeUnits() {
         for (s in listOf("0,7 л", "70 CL", "700ml", "700 МЛ", "0.7L")) assertEquals(s, 0.7, labelSize(s))
         assertNull(labelSize("40% 12 years"))
