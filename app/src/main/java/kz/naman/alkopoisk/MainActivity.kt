@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kz.naman.alkopoisk.core.Magnum
@@ -32,7 +33,12 @@ class MainActivity : ComponentActivity() {
         if (Magnum.browser == null) Magnum.browser = KaspiBrowser(application)::get
         val t = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(SystemBarStyle.light(t, t), SystemBarStyle.light(t, t))
+        val intro = mutableStateOf(claimIntro(this))
         setContent {
+            if (intro.value) {
+                AppTheme { IntroPlayer { intro.value = false } }
+                return@setContent
+            }
             val s by vm.state.collectAsStateWithLifecycle()
             val u by vm.update.collectAsStateWithLifecycle()
             val c by cat.state.collectAsStateWithLifecycle()
