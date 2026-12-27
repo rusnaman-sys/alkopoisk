@@ -28,7 +28,7 @@ class BottleMatcherTest {
     }
 
     @Test fun volumeUnits() {
-        for (s in listOf("0,7 л", "70 CL", "700ml", "700 МЛ", "0.7L")) assertEquals(0.7, labelSize(s)!!, 0.001)
+        for (s in listOf("0,7 л", "70 CL", "700ml", "700 МЛ", "0.7L")) assertEquals(s, 0.7, labelSize(s))
         assertNull(labelSize("40% 12 years"))
         assertNull(labelSize("700 ml 1 L"))
     }

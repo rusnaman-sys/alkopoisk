@@ -10,7 +10,7 @@ internal data class BottleLabel(val codes: Set<String>, val text: String)
 data class BottleMatch(val product: Product, val volume: Double?, val code: String?, val score: Int)
 internal data class BottleResults(val hits: List<BottleMatch>, val incomplete: Boolean)
 
-private val units = Regex("""(?i)(?<![\d.,])(\d{1,4}(?:[.,]\d{1,3})?)\s*(ml|мл|cl|сл|l|л)\b""")
+private val units = Regex("""(?<![\d.,])(\d{1,4}(?:[.,]\d{1,3})?)\s*(ml|мл|cl|сл|l|л)(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
 internal fun labelSize(text: String): Double? = units.findAll(text).mapNotNull { m ->
     val n = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
     val divisor = when (m.groupValues[2].lowercase()) {
