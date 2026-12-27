@@ -19,7 +19,7 @@ class AppLiveTest {
     @Test fun searchAndOpen() {
         Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
         rule.onNode(hasSetTextAction()).performTextInput("джемесон 0,7")
-        rule.onNodeWithText("Найти лучшую цену").performClick()
+        rule.onNodeWithContentDescription("Найти лучшую цену").performClick()
         try { rule.waitUntil(60_000) { Thread.sleep(200); rule.onAllNodesWithText("Лучшая цена").fetchSemanticsNodes().isNotEmpty() } }
         catch (e: Throwable) { println("ЭКРАН: " + rule.onRoot().fetchSemanticsNode().let { n -> texts(n) }); throw e }
         Thread.sleep(4000); rule.waitForIdle()

@@ -28,19 +28,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // Используем группировку предложений корзины без изменения самой корзины.
-data class SavedDrink(val item: CartItem, val initial: Int, val live: Set<String> = emptySet()) {
+// [base] — первая цена, которую видели у каждого предложения (ссылка → цена): снижение считаем только внутри одного магазина.
+data class SavedDrink(val item: CartItem, val initial: Int, val live: Set<String> = emptySet(), val base: Map<String, Int> = item.product.offers.associate { it.url to it.price }) {
     val verified get() = item.product.offers.filter { it.url in live }
-    val drop get() = verified.minOfOrNull { it.price }?.let { (initial - it).coerceAtLeast(0) } ?: 0
+    /** Насколько подешевело самое выгодное сейчас предложение. Новый магазин с ценой ниже — это находка, а не снижение. */
+    val drop get() = verified.minByOrNull { it.price }?.let { ((base[it.url] ?: it.price) - it.price).coerceAtLeast(0) } ?: 0
     fun matches(o: Offer) = item.volume == o.volume && item.product.offers.any { it.url == o.url }
     fun merge(store: String, offers: List<Offer>?): SavedDrink {
         val (next, urls) = Cart.refresh(item, store, offers?.filter { it.volume == item.volume || it.volume == null })
         val valid = next.product.offers.filter { it.volume == item.volume }.map { it.url }.toSet()
-        return copy(item = next, live = (live + urls).intersect(valid))
+        return copy(item = next, live = (live + urls).intersect(valid), base = next.product.offers.associate { it.url to it.price } + base)
     }
 }
 
 internal fun saveDrinks(rows: List<SavedDrink>) = JSONArray(rows.map {
-    JSONObject().put("price", it.initial).put("item", Cart.save(listOf(it.item)))
+    JSONObject().put("price", it.initial).put("item", Cart.save(listOf(it.item))).put("base", JSONObject(it.base))
 }).toString()
 
 internal fun readDrinks(raw: String): List<SavedDrink> {
@@ -48,7 +50,8 @@ internal fun readDrinks(raw: String): List<SavedDrink> {
     return (0 until a.length()).mapNotNull { n ->
         runCatching {
             val obj = a.getJSONObject(n)
-            SavedDrink(Cart.load(obj.getString("item")).single(), obj.getInt("price"))
+            val row = SavedDrink(Cart.load(obj.getString("item")).single(), obj.getInt("price"))
+            obj.optJSONObject("base")?.let { m -> row.copy(base = row.base + m.keys().asSequence().associateWith(m::getInt)) } ?: row // до 1.0.22 цен по магазинам не хранили
         }.getOrNull()
     }
 }

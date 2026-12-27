@@ -18,6 +18,11 @@ now = datetime.datetime.now(datetime.timezone.utc); t = now.hour * 60 + now.minu
 if not (240 <= t < 495 or os.environ.get("FORCE")):
     print("Магнум: сейчас не время обхода по robots.txt, оставляю прошлые цены"); sys.exit()
 
+try: age = (now - datetime.datetime.fromisoformat(json.loads(out.read_text())["at"].replace("Z", "+00:00"))).total_seconds() / 3600
+except (OSError, KeyError, ValueError): age = 1e9
+if age < 20 and not os.environ.get("FORCE"):
+    print("Магнум: сегодня уже обходили"); sys.exit()
+
 def url(cat, page):
     q = f":availableInZones:Magnum_ZONE1:category:{cat}:allMerchants:Magnum"
     return f"/yml/product-view/pl/results?page={page}&q={U.quote(q)}&text=&sort=price-asc&ui=d&i=-1&c=750000000"

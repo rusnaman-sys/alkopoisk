@@ -343,9 +343,12 @@ fun Stores(l: List<StoreStatus>, open: (String) -> Unit) = Column(Modifier.paddi
     Text("Где искал", color = Muted, fontSize = 14.sp)
     l.forEach { st ->
         Row(Modifier.fillMaxWidth().clickable { open(st.url) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(st.name, Modifier.weight(1f), fontSize = 15.sp)
+            Column(Modifier.weight(1f)) {
+                Text(st.name, fontSize = 15.sp)
+                if (st.name == kz.naman.alkopoisk.core.Toimart.name) Text("видна только часть товаров", color = Muted, fontSize = 12.sp)
+            }
             Text(
-                when (st.found) { null -> "ищу…"; -1 -> "не ответил"; 0 -> "нет"; else -> "найдено: ${st.found}" },
+                when (st.found) { null -> "ищу…"; -1 -> "не ответил"; 0 -> if (st.name == kz.naman.alkopoisk.core.Toimart.name) "не видно" else "нет"; else -> "найдено: ${st.found}" },
                 color = if (st.found == -1) MaterialTheme.colorScheme.error else Muted, fontSize = 14.sp,
             )
         }

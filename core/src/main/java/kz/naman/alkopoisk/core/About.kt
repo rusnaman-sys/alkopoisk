@@ -31,7 +31,7 @@ object Abouts {
     /** Первое предложение — то, что открыл человек: его карточка важнее. Остальные нужны, если там пусто. */
     suspend fun load(offers: List<Offer>): About {
         val first = offers.first()
-        val turn = listOf(first) + offers.drop(1).filter { it.store != first.store }.sortedBy { order.indexOf(it.store) }.distinctBy { it.store }
+        val turn = listOf(first) + offers.drop(1).filter { it.store != first.store }.filter { it.store in order }.sortedBy { order.indexOf(it.store) }.distinctBy { it.store }
         var facts = emptyList<Pair<String, String>>()
         for (o in turn.take(4)) {
             val a = cache[o.url] ?: try { parse(o.store, Http.get(pageUrl(o)), o.title).also { cache[o.url] = it } } catch (_: IOException) { continue } catch (_: JSONException) { continue }

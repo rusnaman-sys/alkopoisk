@@ -27,7 +27,7 @@ class CartLiveTest {
 
     @Test fun fill() {
         Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
-        await("Виски"); rule.onNodeWithText("Виски").performClick(); await("Jameson")
+        await("Виски"); rule.onAllNodesWithText("Виски")[0].performClick(); await("Jameson")
         rule.onNodeWithText("Jameson").performClick(); await("Цены проверены сейчас")
         rule.onAllNodesWithContentDescription("В корзину")[1].performClick() // не самое дешёвое
         rule.onNodeWithContentDescription("Добавить ещё").performClick()

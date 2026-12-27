@@ -32,6 +32,16 @@ class ScreenTest {
     }
     private fun show(s: UiState, u: UpdateState = UpdateState(checked = true)) = rule.setContent { AppTheme { SearchScreen(s, {}, {}, {}, {}, {}, {}, u) } }
 
+    @Test fun newStoreIsNotPriceDrop() {
+        val x = o("XO", "Виски Jameson 0,7 л", 10000, null, .7, "x"); val l = x.copy(store = "Lux Alco", url = "l", price = 9000)
+        val item = Cart.add(emptyList(), x, listOf(x), null).single()
+        val found = SavedDrink(item, 10000).merge("XO", listOf(x)).merge("Lux Alco", listOf(l))
+        assertEquals(2, found.verified.size); assertEquals(0, found.drop) // магазин нашёлся, цена не менялась
+        val later = readDrinks(saveDrinks(listOf(found))).single().merge("Lux Alco", listOf(l.copy(price = 8500)))
+        assertEquals(500, later.drop)
+        val old = readDrinks(org.json.JSONArray(saveDrinks(listOf(found))).apply { getJSONObject(0).remove("base") }.toString()).single() // запись прошлой версии
+        assertEquals(0, old.merge("Lux Alco", listOf(l)).drop); assertEquals(1000, old.merge("Lux Alco", listOf(l.copy(price = 8000))).drop)
+    }
     @Test fun favoriteDrinksKeepVolumeAndBaseline() {
         val app = rule.activity.application
         val vm = DrinksViewModel(app)

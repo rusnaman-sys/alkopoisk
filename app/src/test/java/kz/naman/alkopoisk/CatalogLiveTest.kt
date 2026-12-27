@@ -27,7 +27,7 @@ class CatalogLiveTest {
     @Test fun whisky() {
         Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
         await("Виски"); shot("cat1")
-        rule.onNodeWithText("Виски").performClick()
+        rule.onAllNodesWithText("Виски")[0].performClick()
         await("Jameson"); shot("cat2")
         rule.onNode(hasSetTextAction()).performTextInput("джемесон"); shot("cat2f")
         rule.onNode(androidx.compose.ui.test.hasText("Jameson")).assertExists()
@@ -63,8 +63,8 @@ class CatalogLiveTest {
 
     @Test fun syrupTile() {
         Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
-        await("Виски"); rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Сиропы")); shot("tile")
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Сиропы")) // плашка обновления могла сдвинуть список
-        rule.onNodeWithText("Сиропы").performClick(); await("Карамель"); shot("syrups")
+        await("Виски"); rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Сиропы")); shot("tile")
+        rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Сиропы")) // плашка обновления могла сдвинуть список
+        rule.onAllNodesWithText("Сиропы").onLast().performClick(); await("Карамель"); shot("syrups")
     }
 }

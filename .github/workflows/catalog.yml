@@ -1,12 +1,35 @@
 name: Каталог
 on:
-  schedule: [{ cron: "7 4 * * *" }] # 09:07 в Алматы: в эти часы Kaspi разрешает обход
+  # Kaspi разрешает обход с 04:00 до 08:45 UTC, а GitHub запускает расписание с опозданием до нескольких часов.
+  # Поэтому попыток несколько; лишние останавливает шаг «Пора ли»
+  schedule: [{ cron: "23 1 * * *" }, { cron: "37 2 * * *" }, { cron: "7 4 * * *" }, { cron: "19 6 * * *" }]
   workflow_dispatch:
   push: { branches: [main], paths: ["catalog/**", "core/**", "tools/magnum.py", ".github/workflows/catalog.yml"] }
 permissions: { contents: write }
 concurrency: catalog
 jobs:
+  due:
+    runs-on: ubuntu-latest
+    outputs: { go: "${{ steps.due.outputs.go }}" }
+    steps:
+      - name: Пора ли
+        id: due
+        run: |
+          python3 - <<'E' | tee -a "$GITHUB_OUTPUT"
+          import datetime, json, os, urllib.request
+          go = True
+          if os.environ["GITHUB_EVENT_NAME"] == "schedule":
+              now = datetime.datetime.now(datetime.timezone.utc); t = now.hour * 60 + now.minute
+              try:
+                  d = json.load(urllib.request.urlopen(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/catalog/magnum.json", timeout=30))
+                  age = (now - datetime.datetime.fromisoformat(d["at"].replace("Z", "+00:00"))).total_seconds() / 3600
+              except Exception: age = 1e9
+              go = 240 <= t < 495 and age >= 20
+          print("go=" + str(go).lower())
+          E
   build:
+    needs: due
+    if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
