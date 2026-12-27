@@ -17,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -74,8 +73,6 @@ private suspend fun recognize(context: Context, uri: Uri): BottleLabel = withCon
 internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch) -> Unit, search: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val file = remember { File(context.cacheDir, "bottle/capture.jpg") }
-    var pending by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var matches by remember { mutableStateOf(emptyList<BottleMatch>()) }
@@ -89,12 +86,12 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
         query = ""
     }
     fun dismiss() { reset(); close() }
-    fun analyze(uri: Uri, captured: Boolean) {
+    fun analyze(uri: Uri, captured: File? = null) {
         reset()
         busy = "Читаю этикетку и штрихкод…"
         job = scope.launch {
             try {
-                val label = try { recognize(context, uri) } finally { if (captured) file.delete() }
+                val label = try { recognize(context, uri) } finally { captured?.delete() }
                 if (label.codes.isEmpty() && label.text.isBlank()) {
                     message = "Не удалось прочитать этикетку. Снимите её крупнее или сфотографируйте штрихкод."
                     return@launch
@@ -116,22 +113,25 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
             } finally { if (isActive) busy = "" }
         }
     }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        pending = false
-        if (ok) analyze(Uri.fromFile(file), true) else file.delete()
-    }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        pending = false
-        if (uri != null) analyze(uri, false)
+        if (uri != null) analyze(uri)
     }
-    if (!show || pending) return
+    fun pick() {
+        try { gallery.launch("image/*") }
+        catch (_: Exception) { message = "Не удалось открыть галерею." }
+    }
+    if (!show) return
+    if (busy.isEmpty() && message.isEmpty()) {
+        BottleCamera(::dismiss, ::pick) { file -> analyze(Uri.fromFile(file), file) }
+        return
+    }
     AlertDialog(onDismissRequest = ::dismiss, title = { Text("Поиск по фото") }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (busy.isNotBlank()) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(busy)
             } else {
-                Text(message.ifEmpty { "Снимите крупно штрихкод или этикетку с названием. Объём указывать не нужно. Фото обрабатывается на телефоне." })
+                Text(message)
                 if (message.isNotEmpty() && matches.firstOrNull()?.code == null) {
                     OutlinedTextField(query, { query = it }, label = { Text("Название напитка") }, singleLine = true)
                     TextButton(onClick = { val q = query.trim(); dismiss(); search(q) }, enabled = query.isNotBlank()) { Text("Искать в магазинах") }
@@ -150,19 +150,8 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                     }
                     HorizontalDivider()
                 }
-                Button(onClick = {
-                    try {
-                        file.parentFile?.mkdirs()
-                        file.delete()
-                        val uri = FileProvider.getUriForFile(context, context.packageName + ".bottle", file)
-                        pending = true
-                        camera.launch(uri)
-                    } catch (_: Exception) { pending = false; message = "Камера недоступна. Выберите фото." }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Сфотографировать") }
-                OutlinedButton(onClick = {
-                    try { pending = true; gallery.launch("image/*") }
-                    catch (_: Exception) { pending = false; message = "Не удалось открыть галерею." }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Выбрать фото") }
+                Button(onClick = ::reset, modifier = Modifier.fillMaxWidth()) { Text("Снять ещё раз") }
+                OutlinedButton(onClick = ::pick, modifier = Modifier.fillMaxWidth()) { Text("Выбрать из галереи") }
 
             }
         }
