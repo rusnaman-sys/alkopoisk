@@ -71,11 +71,14 @@ fun SearchScreen(
     update: UpdateState = UpdateState(), onCheck: () -> Unit = {}, onUpdate: () -> Unit = {},
     catalog: CatalogState = CatalogState(), onCategory: (Category) -> Unit = {}, onRetryCatalog: () -> Unit = {},
     cart: CartActions = CartActions(), onList: () -> Unit = {}, onStar: (String) -> Unit = {},
+    onBottle: (BottleMatch) -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val request = remember { FocusRequester() }
     val go = { t: String -> focus.clearFocus(); onSearch(t) }
+    var photo by rememberSaveable { mutableStateOf(false) }
+    BottleSearch(photo, { photo = false }, onBottle, go)
     val input: @Composable () -> Unit = {
         OutlinedTextField(
             s.input, onInput, Modifier.fillMaxWidth().focusRequester(request), singleLine = true,
@@ -83,7 +86,14 @@ fun SearchScreen(
             colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White.copy(alpha = .76f),
                 unfocusedBorderColor = Color.White, focusedContainerColor = Color.White),
             leadingIcon = { IconButton({ go(s.input) }, enabled = s.input.isNotBlank()) { Icon(Icons.Default.Search, "Найти лучшую цену") } },
-            trailingIcon = { if (s.input.isNotEmpty()) IconButton({ onInput("") }) { Icon(Icons.Default.Close, "Очистить") } },
+            trailingIcon = {
+                Row {
+                    if (s.input.isNotEmpty()) IconButton({ onInput("") }) { Icon(Icons.Default.Close, "Очистить") }
+                    IconButton({ focus.clearFocus(); photo = true }) {
+                        Icon(painterResource(R.drawable.ic_bottle_camera), "Поиск по фото", tint = Gold)
+                    }
+                }
+            },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { go(s.input) }),
         )

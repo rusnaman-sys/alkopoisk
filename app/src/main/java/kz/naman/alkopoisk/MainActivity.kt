@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
             val c by cat.state.collectAsStateWithLifecycle()
             val list = key(c.category?.id, c.filter, c.sort) { rememberLazyListState() } // место в списке не теряется после карточки
             val k by cart.state.collectAsStateWithLifecycle()
-            BackHandler(enabled = k.open || s.query != null || c.category != null) { if (k.open) cart.close() else if (!cat.back()) vm.home() }
+            BackHandler(enabled = k.open || s.query != null || c.category != null || c.product != null) { if (k.open) cart.close() else if (!cat.back()) vm.home() }
             val favorites by drinks.state.collectAsStateWithLifecycle()
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalDrinks provides DrinkActions(favorites, drinks::toggle, drinks::refresh, drinks::stop)
@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                         p != null -> ProductScreen(p, { cat.back() }, cat::volume, cat::byLitre, ::open, CartActions(k.counts, { cart.add(it, p.offers, p.product) }, cart::change))
                         c.category != null -> CategoryScreen(c, list, { cat.back() }, cat::filter, cat::sort, { cat.open(c.category!!) }, cat::open)
                         else -> SearchScreen(s, vm::input, vm::search, vm::volume, vm::sort, vm::forget, ::open, u, vm::checkUpdate, { u.release?.let { open(it.url) } }, c, cat::open, cat::loadIndex,
-                            CartActions(k.counts, { cart.add(it, s.offers) }, cart::change), onList = cart::open, onStar = vm::star)
+                            CartActions(k.counts, { cart.add(it, s.offers) }, cart::change), onList = cart::open, onStar = vm::star, onBottle = cat::openBottle)
                     } }
                     if (bar) CartBar(k, cart::open)
                     }

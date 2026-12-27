@@ -124,12 +124,20 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
     fun byLitre(b: Boolean) = product { it.copy(byLitre = b) }
 
     /** Сразу показываем цены каталога и тут же перепроверяем их в магазинах. */
-    fun open(p: Product) {
+    fun open(p: Product) = openProduct(p, null)
+
+    fun openBottle(hit: BottleMatch) {
+        val p = hit.product
+        openProduct(p.copy(offers = p.offers.filter { compatibleCode(hit.code, it.barcode) }), hit.code)
+        volume(hit.volume)
+    }
+
+    private fun openProduct(p: Product, code: String?) {
         liveJob?.cancel()
         val q = Products.query(p)
         _state.update { it.copy(product = ProductState(p, p.offers, Search.storesFor(q).map { s -> StoreStatus(s.name, s.humanUrl(q.searches.first()), null) })) }
         liveJob = viewModelScope.launch {
-            Search.all(q, { Products.fits(p, it.title) }) { store, r ->
+            Search.all(q, { Products.fits(p, it.title) && compatibleCode(code, it.barcode) }) { store, r ->
                 product { st -> if (st.product != p) st else st.merge(store.name, r.getOrNull()) }
             }
         }
