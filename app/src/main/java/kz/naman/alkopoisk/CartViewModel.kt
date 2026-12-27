@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -92,6 +94,11 @@ data class CartState(
     val live: Set<String> = emptySet(), val checked: Boolean = false,
     /** Магазин, в котором сейчас оформляем заказ. */
     val checkout: String? = null,
+    val historyOpen: Boolean = false,
+    val loadingHistory: Boolean = false,
+    val purchases: List<Purchase> = emptyList(),
+    val previousPrices: Map<String, Int> = emptyMap(),
+    val historyError: String? = null,
 ) {
     val count get() = items.sumOf { it.qty }
     val total get() = items.sumOf { it.sum }
@@ -103,9 +110,42 @@ class CartViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(CartState(runCatching { Cart.load(file.readText()) }.getOrDefault(emptyList())))
     val state = _state.asStateFlow()
     private var job: Job? = null
+    private val log = PurchaseLog(File(app.noBackupFilesDir, "purchases"))
+    private var reading: Job? = null
+
+    fun history() {
+        reading?.cancel()
+        _state.update { it.copy(historyOpen = true, loadingHistory = true) }
+        reading = viewModelScope.launch {
+            val entries = withContext(Dispatchers.IO) { log.read() }
+            _state.update { it.copy(purchases = entries, loadingHistory = false) }
+        }
+    }
+
+    fun hideHistory() {
+        reading?.cancel()
+        _state.update { it.copy(historyOpen = false, loadingHistory = false, purchases = emptyList()) }
+    }
+
+    fun repeatPurchase(p: Purchase) {
+        hideHistory()
+        edit { repeatItems(it, p) }
+        _state.update { it.copy(previousPrices = p.items.associate { line -> line.url to line.offer.price }) }
+        refresh()
+    }
+
+    fun removePurchase(p: Purchase) {
+        if (log.delete(p)) _state.update { it.copy(purchases = it.purchases - p) }
+        else _state.update { it.copy(historyError = "Не удалось удалить покупку.") }
+    }
+
+    fun dismissError() = _state.update { it.copy(historyError = null) }
 
     private fun edit(f: (List<CartItem>) -> List<CartItem>) {
-        _state.update { it.copy(items = f(it.items)) }
+        _state.update { state ->
+            val items = f(state.items)
+            state.copy(items = items, previousPrices = state.previousPrices.filterKeys { url -> items.any { it.url == url } })
+        }
         store()
     }
 
@@ -129,7 +169,17 @@ class CartViewModel(app: Application) : AndroidViewModel(app) {
         if (done && s != null) ordered(s, left)
     }
 
-    fun ordered(store: String, left: Set<String> = emptySet()) = edit { l -> l.filter { it.offer.store != store || it.url in left } }
+    fun ordered(store: String, left: Set<String> = emptySet()) {
+        val purchased = _state.value.items.filter { it.offer.store == store && it.url !in left }
+        if (purchased.isEmpty()) return
+        try {
+            log.save(purchased)
+        } catch (_: Exception) {
+            _state.update { it.copy(historyError = "Не удалось сохранить покупку. Товары остались в корзине.") }
+            return
+        }
+        edit { it - purchased.toSet() }
+    }
 
     /** Открыли корзину: цены могли устареть, проверяем каждую позицию вживую. */
     fun open() {

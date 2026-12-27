@@ -190,8 +190,8 @@ fun CheckoutScreen(store: String, items: List<CartItem>, onClose: (Boolean, Set<
         text = { Text("Там ${plural(foreign, "позиция", "позиции", "позиций")}, которые положил не AlkoGo. Оставить их и добавить наши или заменить всё нашим списком?") },
     )
     if (ask) AlertDialog(
-        { ask = false }, { TextButton({ onClose(true, left) }) { Text("Да, убрать из списка") } },
+        { ask = false }, { TextButton({ onClose(true, left) }) { Text("Да, сохранить в историю") } },
         dismissButton = { TextButton({ onClose(false, emptySet()) }) { Text("Нет, оставить") } },
-        title = { Text("Заказ в $store оформлен?") }, text = { Text("Если да, уберу эти напитки из списка AlkoGo." + if (left.isEmpty()) "" else " Те, что магазин не принял, останутся.") },
+        title = { Text("Заказ в $store оформлен?") }, text = { Text("Сохраню товары в истории по ценам корзины AlkoGo без доставки и уберу их из списка." + if (left.isEmpty()) "" else " Те, что магазин не принял, останутся.") },
     )
 }

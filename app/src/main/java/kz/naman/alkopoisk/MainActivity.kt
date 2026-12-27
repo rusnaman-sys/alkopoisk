@@ -51,12 +51,18 @@ class MainActivity : ComponentActivity() {
             ) {
             AppTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    k.historyError?.let { error ->
+                        androidx.compose.material3.AlertDialog(onDismissRequest = cart::dismissError,
+                            text = { androidx.compose.material3.Text(error) },
+                            confirmButton = { androidx.compose.material3.TextButton(cart::dismissError) { androidx.compose.material3.Text("Понятно") } })
+                    }
                     val p = c.product
                     val bar = (s.query != null || c.category != null || p != null) && k.items.isNotEmpty() && !k.open && !WindowInsets.isImeVisible
                     Column {
                     Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars) else Modifier.weight(1f)) { when {
                         k.checkout != null -> CheckoutScreen(k.checkout!!, k.items.filter { it.offer.store == k.checkout }, cart::checkoutDone)
-                        k.open -> CartScreen(k, cart::close, cart::change, cart::pick, cart::clear, cart::refresh, { share(Cart.text(k.items)) }, ::open, cart::checkout, { cart.ordered(it) })
+                        k.historyOpen -> PurchaseHistory(k, cart::hideHistory, cart::repeatPurchase, cart::removePurchase)
+                        k.open -> CartScreen(k, cart::close, cart::change, cart::pick, cart::clear, cart::refresh, { share(Cart.text(k.items)) }, ::open, cart::checkout, { cart.ordered(it) }, cart::history)
                         p != null -> ProductScreen(p, { cat.back() }, cat::volume, cat::byLitre, ::open, CartActions(k.counts, { cart.add(it, p.offers, p.product) }, cart::change))
                         c.category != null -> CategoryScreen(c, list, { cat.back() }, cat::filter, cat::sort, { cat.open(c.category!!) }, cat::open)
                         else -> SearchScreen(s, vm::input, vm::search, vm::volume, vm::sort, vm::forget, ::open, u, vm::checkUpdate, { u.release?.let { open(it.url) } }, c, cat::open, cat::loadIndex,

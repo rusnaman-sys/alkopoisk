@@ -60,6 +60,7 @@ fun CartBar(c: CartState, onOpen: () -> Unit) = Column {
 fun CartScreen(
     c: CartState, onBack: () -> Unit, onChange: (String, Int) -> Unit, onPick: (List<String>) -> Unit, onClear: () -> Unit,
     onRefresh: () -> Unit, onShare: () -> Unit, open: (String) -> Unit, onCheckout: (String) -> Unit = {}, onOrdered: (String) -> Unit = {},
+    onHistory: () -> Unit = {},
 ) = Column(Modifier.safeDrawingPadding()) {
     var ask by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -68,6 +69,16 @@ fun CartScreen(
             IconButton(onShare) { Icon(Icons.Default.Share, "Отправить список") }
             IconButton({ ask = true }) { Icon(Icons.Default.Delete, "Очистить корзину") }
         }
+    }
+    var bought by rememberSaveable { mutableStateOf<String?>(null) }
+    TextButton(onHistory, Modifier.fillMaxWidth()) { Text("История покупок") }
+    bought?.let { store ->
+        val lines = c.items.filter { it.offer.store == store }
+        AlertDialog(onDismissRequest = { bought = null },
+            title = { Text("Сохранить покупку в $store?") },
+            text = { Text("${lines.sumOf { it.qty }} шт. · ${money(lines.sumOf { it.sum })} по ценам AlkoGo без доставки. Товары этого магазина перейдут из корзины в историю.") },
+            confirmButton = { TextButton({ bought = null; onOrdered(store) }) { Text("Сохранить") } },
+            dismissButton = { TextButton({ bought = null }) { Text("Отмена") } })
     }
     if (ask) AlertDialog(
         { ask = false }, { TextButton({ ask = false; onClear() }) { Text("Очистить") } }, dismissButton = { TextButton({ ask = false }) { Text("Оставить") } },
@@ -104,8 +115,8 @@ fun CartScreen(
                                 Text(if (l.size == 1) "Открыть в Kaspi" else "Kaspi: ${i.product.name}, ${i.qty} шт.", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        TextButton({ onOrdered(store) }) { Text("Заказал, убрать из списка") }
                     }
+                    TextButton({ bought = store }) { Text("Уже купил · сохранить в историю") }
                 }
             }
         }
@@ -166,6 +177,16 @@ private fun ItemRow(i: CartItem, c: CartState, onChange: (String, Int) -> Unit, 
         }
         Spacer(Modifier.width(8.dp))
         Text(money(i.sum), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    }
+    c.previousPrices[i.url]?.let { previous ->
+        val diff = i.offer.price - previous
+        val change = when {
+            i.url !in c.live -> "актуальная цена не подтверждена"
+            diff == 0 -> "цена не изменилась"
+            diff < 0 -> "дешевле на " + money(-diff)
+            else -> "дороже на " + money(diff)
+        }
+        Text("В прошлой покупке ${money(previous)} за шт. · $change", fontSize = 13.sp, color = muted)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         var menu by remember { mutableStateOf(false) }
