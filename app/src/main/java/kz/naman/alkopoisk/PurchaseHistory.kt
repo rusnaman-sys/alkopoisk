@@ -29,15 +29,22 @@ internal class PurchaseLog(private val dir: File) {
         require(items.isNotEmpty())
         dir.mkdirs()
         val time = System.currentTimeMillis()
-        val id = "$time-${UUID.randomUUID()}"
-        val receipt = Purchase(id, time, items)
-        val json = JSONObject().put("time", time).put("items", Cart.save(items))
-        val tmp = File(dir, "$id.tmp")
+        return Purchase("$time-${UUID.randomUUID()}", time, items).also(::put)
+    }
+
+    private fun put(p: Purchase) {
+        val json = JSONObject().put("time", p.time).put("items", Cart.save(p.items))
+        val tmp = File(dir, "${p.id}.tmp")
         try {
             tmp.writeText(json.toString())
-            check(tmp.renameTo(File(dir, "$id.json")))
+            check(tmp.renameTo(File(dir, "${p.id}.json")))
         } finally { tmp.delete() }
-        return receipt
+    }
+
+    /** Добавляет покупки из копии; те, что уже есть, не трогает. Возвращает, сколько добавилось. */
+    fun restore(list: List<Purchase>): Int {
+        dir.mkdirs()
+        return list.distinctBy { it.id }.filter { !File(dir, "${it.id}.json").exists() }.onEach(::put).size
     }
 
     fun read(): List<Purchase> = dir.listFiles().orEmpty().filter { it.extension == "json" }
@@ -60,12 +67,20 @@ internal fun repeatItems(current: List<CartItem>, receipt: Purchase): List<CartI
     }
 
 @Composable
-internal fun PurchaseHistory(c: CartState, back: () -> Unit, repeat: (Purchase) -> Unit, delete: (Purchase) -> Unit) {
+internal fun PurchaseHistory(c: CartState, back: () -> Unit, repeat: (Purchase) -> Unit, delete: (Purchase) -> Unit, onSave: () -> Unit = {}, onRestore: () -> Unit = {}) {
     BackHandler(onBack = back)
     var removing by remember { mutableStateOf<Purchase?>(null) }
     val format = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm").withZone(ZoneId.systemDefault()) }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Header("История покупок", back)
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            Text("Копия корзины, избранного и истории в файле пригодится при переустановке или смене телефона.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onSave) { Text("Сохранить копию") }
+                TextButton(onRestore) { Text("Восстановить") }
+            }
+        }
         if (c.loadingHistory) LinearProgressIndicator(Modifier.fillMaxWidth())
         else if (c.purchases.isEmpty()) {
             Text("Здесь появятся покупки, которые вы подтвердите в корзине.", Modifier.padding(24.dp))

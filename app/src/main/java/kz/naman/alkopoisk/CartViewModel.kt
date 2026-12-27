@@ -139,6 +139,21 @@ class CartViewModel(app: Application) : AndroidViewModel(app) {
         else _state.update { it.copy(historyError = "Не удалось удалить покупку.") }
     }
 
+    /** Всё своё из этой модели, избранное добавляет вызывающий. */
+    suspend fun backup(drinks: List<SavedDrink>) = Backup(_state.value.items, drinks, withContext(Dispatchers.IO) { log.read() })
+
+    /** Дополняет корзину и историю из копии, имеющееся не меняет. Возвращает, сколько добавилось позиций и покупок. */
+    suspend fun restore(b: Backup): Pair<Int, Int> {
+        val bought = withContext(Dispatchers.IO) { log.restore(b.purchases) }
+        val have = _state.value.items.map { it.url }.toSet()
+        val new = b.cart.distinctBy { it.url }.filter { it.url !in have }
+        if (new.isNotEmpty()) edit { it + new }
+        if (_state.value.historyOpen) history()
+        return new.size to bought
+    }
+
+    fun say(text: String) = _state.update { it.copy(historyError = text) }
+
     fun dismissError() = _state.update { it.copy(historyError = null) }
 
     private fun edit(f: (List<CartItem>) -> List<CartItem>) {

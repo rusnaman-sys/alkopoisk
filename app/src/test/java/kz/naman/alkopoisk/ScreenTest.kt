@@ -181,4 +181,10 @@ class ScreenTest {
 
     @Test fun home() { show(UiState(input = "jame", history = listOf("Джек Дэниэлс 0.7", "beluga"))); shot("home") }
     @Test fun update() { show(UiState(history = listOf("beluga")), UpdateState(Release("1.0.7", 7, ""), checked = true)); shot("update") }
+
+    @Test fun history() {
+        val o = Offer("Magnum", "Виски Jameson 0,7 л", 10900, null, .7, "https://a", null)
+        rule.setContent { AppTheme { androidx.compose.material3.Surface { PurchaseHistory(CartState(purchases = listOf(Purchase("1", 1798373194484, Cart.add(emptyList(), o, emptyList())))), {}, {}, {}) } } }; shot("history")
+        rule.onNodeWithText("Сохранить копию").assertIsDisplayed(); rule.onNodeWithText("Восстановить").assertIsDisplayed()
+    }
 }

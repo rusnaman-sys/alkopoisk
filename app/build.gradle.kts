@@ -28,11 +28,15 @@ android {
         release {
             applicationIdSuffix = ".test"
             signingConfig = signingConfigs.getByName("test")
+            // Библиотеки ML Kit весят больше всего остального: телефонам хватает ARM, x86 нужен только эмулятору (сборка debug)
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    // Нативные библиотеки в APK сжаты: обновление качается целиком, размер скачивания важнее
+    packaging { jniLibs { useLegacyPackaging = true } }
     testOptions { unitTests.isReturnDefaultValues = true; unitTests.isIncludeAndroidResources = true }
 }
 tasks.withType<Test> { systemProperty("live", System.getProperty("live") ?: ""); System.getenv("ROBO_REPO")?.let { systemProperty("robolectric.dependency.repo.url", it) }; testLogging.showStandardStreams = true }

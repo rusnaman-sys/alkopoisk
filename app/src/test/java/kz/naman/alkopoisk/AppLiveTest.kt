@@ -15,6 +15,10 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h914dp-xhdpi")
 class AppLiveTest {
+    /** Ролик первого запуска закрывает главный экран */
+    @get:Rule(order = -2) val noIntro = object : org.junit.rules.ExternalResource() {
+        override fun before() { androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().getSharedPreferences("intro_install", 0).edit().putBoolean("opened", true).commit() }
+    }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Test fun searchAndOpen() {
         Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())

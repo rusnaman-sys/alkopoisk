@@ -83,6 +83,15 @@ class DrinksViewModel(app: Application) : AndroidViewModel(app) {
         } else replace(listOf(SavedDrink(item, item.choices.first().price)) + rows)
     }
 
+    /** Добавляет избранное из копии, уже сохранённые напитки не трогает. */
+    fun restore(list: List<SavedDrink>): Int {
+        stop()
+        val rows = data.value.rows
+        val new = list.distinctBy { it.item.url }.filter { d -> rows.none { row -> d.item.product.offers.any(row::matches) } }
+        if (new.isNotEmpty()) replace(rows + new)
+        return new.size
+    }
+
     fun stop() {
         job?.cancel()
         data.value = data.value.copy(busy = false)

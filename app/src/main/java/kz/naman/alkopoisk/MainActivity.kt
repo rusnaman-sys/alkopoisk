@@ -9,6 +9,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,6 +20,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kz.naman.alkopoisk.core.Magnum
 
 class MainActivity : ComponentActivity() {
@@ -61,7 +66,8 @@ class MainActivity : ComponentActivity() {
                     Column {
                     Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars) else Modifier.weight(1f)) { when {
                         k.checkout != null -> CheckoutScreen(k.checkout!!, k.items.filter { it.offer.store == k.checkout }, cart::checkoutDone)
-                        k.historyOpen -> PurchaseHistory(k, cart::hideHistory, cart::repeatPurchase, cart::removePurchase)
+                        k.historyOpen -> PurchaseHistory(k, cart::hideHistory, cart::repeatPurchase, cart::removePurchase,
+                            { files { saveCopy.launch("AlkoGo-${java.time.LocalDate.now()}.json") } }, { files { openCopy.launch(arrayOf("*/*")) } })
                         k.open -> CartScreen(k, cart::close, cart::change, cart::pick, cart::clear, cart::refresh, { share(Cart.text(k.items)) }, ::open, cart::checkout, { cart.ordered(it) }, cart::history)
                         p != null -> ProductScreen(p, { cat.back() }, cat::volume, cat::byLitre, ::open, CartActions(k.counts, { cart.add(it, p.offers, p.product) }, cart::change))
                         c.category != null -> CategoryScreen(c, list, { cat.back() }, cat::filter, cat::sort, { cat.open(c.category!!) }, cat::open)
@@ -74,6 +80,43 @@ class MainActivity : ComponentActivity() {
             }
             }
         }
+    }
+
+    private val saveCopy = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            val ok = runCatching {
+                val b = cart.backup(drinks.state.value.rows)
+                withContext(Dispatchers.IO) { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(b.write().toByteArray()) } }
+                b
+            }.getOrNull()
+            cart.say(if (ok == null) "Не удалось сохранить файл. Попробуйте другую папку."
+                else "Копия сохранена. В корзине: ${ok.cart.size}, в избранном: ${ok.drinks.size}, покупок: ${ok.purchases.size}.")
+        }
+    }
+
+    private val openCopy = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            val b = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)!!.use { s ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(65536)
+                        while (true) { val n = s.read(buf); if (n < 0) break; out.write(buf, 0, n); require(out.size() <= Backup.LIMIT) }
+                        Backup.read(out.toString("UTF-8"))
+                    }
+                }.getOrNull()
+            }
+            cart.say(if (b == null) "Это не копия AlkoGo или файл повреждён. Ничего не изменилось."
+                else runCatching {
+                    val (items, bought) = cart.restore(b)
+                    "Добавлено из копии. В корзину: $items, в избранное: ${drinks.restore(b.drinks)}, покупок: $bought. Всё, что уже было, осталось."
+                }.getOrDefault("Не удалось восстановить всё из копии. Проверьте, есть ли свободное место, и повторите."))
+        }
+    }
+
+    /** На телефоне может не быть приложения «Файлы». */
+    private fun files(run: () -> Unit) {
+        try { run() } catch (_: ActivityNotFoundException) { cart.say("На телефоне не нашлось приложения для работы с файлами.") }
     }
 
     override fun onStart() { super.onStart(); if (!BuildConfig.DEBUG) vm.checkUpdate(); cat.loadIndex() }
