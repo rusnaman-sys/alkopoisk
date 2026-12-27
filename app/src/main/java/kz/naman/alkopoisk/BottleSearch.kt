@@ -49,6 +49,25 @@ private fun readImage(context: Context, uri: Uri): InputImage {
     return InputImage.fromBitmap(bitmap, rotation)
 }
 
+// Rank neighbouring lines together so the second half of a name is not lost.
+internal data class LabelLine(val text: String, val x: Int, val y: Int, val h: Int)
+internal fun labelLines(lines: List<LabelLine>, width: Int, height: Int): String {
+    if (lines.isEmpty()) return ""
+    fun rank(line: LabelLine): Double {
+        val dx = kotlin.math.abs(line.x.toDouble() / width.coerceAtLeast(1) - 0.5)
+        val dy = kotlin.math.abs(line.y.toDouble() / height.coerceAtLeast(1) - 0.5)
+        return line.h / (1.0 + 3 * dx + 2 * dy)
+    }
+    val ordered = lines.sortedByDescending(::rank)
+    val first = ordered.first()
+    val nearby = ordered.filter { line ->
+        line.h >= first.h * 0.60 && kotlin.math.abs(line.x - first.x) <= first.h * 2 &&
+            kotlin.math.abs(line.y - first.y) <= first.h * 2.2
+    }.sortedBy { it.y }
+    val head = nearby.joinToString(" ") { it.text }
+    return (listOf(head) + ordered.filterNot { it in nearby }.map { it.text }).joinToString("\n")
+}
+
 private suspend fun recognize(context: Context, uri: Uri): BottleLabel = withContext(Dispatchers.IO) {
     val image = readImage(context, uri)
     val options = BarcodeScannerOptions.Builder().setBarcodeFormats(
@@ -61,9 +80,13 @@ private suspend fun recognize(context: Context, uri: Uri): BottleLabel = withCon
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptySet<String>() }
     val text = try {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).use { reader ->
-            reader.process(image).await().textBlocks.flatMap { it.lines }
-                .sortedByDescending { it.boundingBox?.height() ?: 0 }
-                .joinToString("\n") { it.text }
+            val result = reader.process(image).await()
+            val lines = result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+                line.boundingBox?.let { box -> LabelLine(line.text, box.centerX(), box.centerY(), box.height()) }
+            }
+            val swap = image.rotationDegrees % 180 != 0
+            labelLines(lines, if (swap) image.height else image.width,
+                if (swap) image.width else image.height).ifBlank { result.text }
         }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { "" }
     BottleLabel(codes, text)
@@ -97,10 +120,13 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                     return@launch
                 }
                 query = labelQuery(label.text)
+                val suggestion = incompleteBrand(query)
                 busy = "Сравниваю с каталогом Алматы…"
                 val result = findBottles(CatalogRepo(File(context.filesDir, "catalog")), label)
                 matches = result.hits
+                if (matches.isEmpty() && suggestion != null) query = suggestion
                 message = when {
+                    matches.isEmpty() && suggestion != null -> "Название прочитано не полностью. Возможно, это «$suggestion». Проверьте подсказку перед поиском."
                     matches.isEmpty() && query.isNotEmpty() -> "В каталоге совпадений нет. Проверьте название и поищите в магазинах."
                     matches.isEmpty() -> "Марку не удалось определить. Снимите штрихкод или введите название."
                     matches.first().code != null -> "Совпадение по штрихкоду. Объём можно выбрать в карточке."

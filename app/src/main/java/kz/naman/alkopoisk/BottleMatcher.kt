@@ -45,8 +45,41 @@ private val grapes = listOf("sauvignon blanc", "cabernet sauvignon", "pinot noir
 
 private fun identity(line: String) = words(line).filter { it.first().isLetter() && it !in descriptors }
 
+// Compare visual shapes only against known names, not arbitrary Latin words.
+private val visualLetters = "abcehkmoptxy".zip("авсенкмортху").toMap()
+private fun shapes(s: String) = Text.normalize(s).map { visualLetters[it] ?: it }.joinToString("")
+private val ruBrands = listOf("Старая Москва", "Русский Стандарт", "Зеленая Марка",
+    "Царское Село", "Чистые Росы", "Белая Крепость", "Белая Русь", "Синяя Гора",
+    "Царская Золотая", "Царская Оригинальная")
+private fun similarShape(s: String, target: String): Boolean {
+    if (s == target) return true
+    if (target.length < 5 || kotlin.math.abs(s.length - target.length) > 1) return false
+    if (s.length == target.length) return s.indices.count { s[it] != target[it] } == 1
+    val (a, b) = if (s.length > target.length) s to target else target to s
+    val i = b.indices.firstOrNull { b[it] != a[it] } ?: b.length
+    return a.removeRange(i, i + 1) == b
+}
+
+private fun russianBrand(text: String): String? {
+    val seen = word.findAll(text).take(16).map { shapes(it.value) }.toList()
+    return ruBrands.firstOrNull { name ->
+        val (a, b) = name.split(" ").map(::shapes)
+        seen.any { similarShape(it, a + b) } || seen.windowed(2).any { (x, y) ->
+            (similarShape(x, a) && similarShape(y, b)) || (similarShape(x, b) && similarShape(y, a))
+        }
+    }
+}
+
+// A single damaged word is a hint, never a verified product match.
+internal fun incompleteBrand(query: String): String? {
+    if (' ' in query || query.length < 5) return null
+    val first = shapes(query)
+    return ruBrands.filter { similarShape(first, shapes(it.substringBefore(' '))) }.singleOrNull()
+}
+
 // Lines arrive in descending order of letter height. Reconstruct an editable search term.
 internal fun labelQuery(text: String): String {
+    russianBrand(text)?.let { return it }
     val lines = text.lines().map { units.replace(it, " ").trim() }
     val parts = lines.map(::identity)
     val i = parts.indexOfFirst { line -> line.any { it !in weakNames } }
@@ -80,7 +113,7 @@ internal class BottleMatcher(label: BottleLabel) {
         if (brand.isEmpty()) return null
         val name = words(p.name)
         if (!name.containsAll(brand) || !name.containsAll(variety)) return null
-        val matches = name.intersect(tokens)
+        val matches = name.intersect(tokens + brand)
         if (matches.none { it.first().isLetter() }) return null
         val score = matches.sumOf { it.length + 6 } * 10 - (name.size - matches.size) * 12
         return BottleMatch(p, size?.takeIf { v -> p.offers.any { it.volume == v } }, null, score)

@@ -56,6 +56,21 @@ class BottleMatcherTest {
         assertEquals("Santa Lucia Sauvignon Blanc", labelQuery("SANTA\nLUCIA\nSAUVIGNON BLANC"))
     }
 
+    @Test fun twoLineVodkaWithMixedAlphabets() {
+        val text = labelLines(listOf(LabelLine("SMA", 605, 52, 78),
+            LabelLine("MOCKBA", 325, 845, 54), LabelLine("Cтapaa", 313, 791, 51),
+            LabelLine("ORIGINAL VODKA", 327, 890, 18)), 692, 1536)
+        assertEquals("Старая Москва", labelQuery(text))
+        assertEquals("Старая Москва", labelQuery("СТАРАА\nМОСКВА"))
+        assertEquals("Старая Москва", incompleteBrand("Cтapaa"))
+        assertNull(incompleteBrand("Царская"))
+        assertNull(incompleteBrand("СТАРАЯ МАРКА"))
+        val reader = BottleMatcher(BottleLabel(emptySet(), text))
+        assertNotNull(reader.match(bottle.copy(name = "Старая Москва")))
+        assertNull(reader.match(bottle.copy(name = "Старая Марка")))
+        assertEquals("Русский Стандарт", labelQuery("РУССКИЙ\nСТАНДАРТ"))
+    }
+
     @Test fun volumeUnits() {
         for (s in listOf("0,7 л", "70 CL", "700ml", "700 МЛ", "0.7L")) assertEquals(s, 0.7, labelSize(s))
         assertNull(labelSize("40% 12 years"))
