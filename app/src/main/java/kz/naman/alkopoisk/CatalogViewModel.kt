@@ -31,14 +31,22 @@ class CatalogRepo(private val dir: File) {
     }
 
     /** Раздел качаем заново, только если каталог с тех пор пересобрали ([at] — время сборки). */
-    suspend fun products(id: String, at: String): List<Product> = withContext(Dispatchers.IO) {
+    suspend fun products(id: String, at: String): List<Product> = withContext(Dispatchers.IO) { CatalogJson.products(file(id, at)) }
+
+    private suspend fun file(id: String, at: String): String {
         val f = File(dir, "$id.json"); val mark = File(dir, "$id.at")
-        val text = if (f.exists() && mark.exists() && mark.readText() == at) f.readText() else try {
+        return if (f.exists() && mark.exists() && mark.readText() == at) f.readText() else try {
             Http.get("$base$id.json?t=${java.net.URLEncoder.encode(at, "UTF-8")}").also { save("$id.json", it); save("$id.at", at) }
         } catch (e: java.io.IOException) {
             if (f.exists()) f.readText() else throw e // без связи показываем сохранённый
         }
-        CatalogJson.products(text)
+    }
+
+    suspend fun deals(at: String): List<Deal> = withContext(Dispatchers.IO) { Deals.load(file("deals", at)) }
+
+    /** Свежая цена каждого предложения каталога: ссылка → тенге. */
+    suspend fun latest(at: String): Map<String, Int> = withContext(Dispatchers.IO) {
+        org.json.JSONObject(Http.get("${base}latest.json?t=${java.net.URLEncoder.encode(at, "UTF-8")}")).let { j -> j.keys().asSequence().associateWith(j::getInt) }
     }
 
     private fun save(name: String, text: String) {
@@ -69,7 +77,9 @@ data class CatalogState(
     val category: Category? = null, val rows: List<ListRow>? = null, val listError: Boolean = false,
     val filter: String = "", val sort: ListSort = ListSort.Popular,
     val product: ProductState? = null,
+    val dealsOpen: Boolean = false, val deals: List<Deal>? = null, val dealsError: Boolean = false, val dealsCategory: String? = null,
 ) {
+    val shownDeals: List<Deal> = deals.orEmpty().filter { dealsCategory == null || it.category == dealsCategory }
     val updated: String? = index?.at?.let { a ->
         runCatching { DateTimeFormatter.ofPattern("d MMMM, HH:mm", Locale("ru")).withZone(ZoneId.systemDefault()).format(Instant.parse(a)) }.getOrNull()
     }
@@ -117,6 +127,19 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun openDeals() {
+        listJob?.cancel()
+        _state.update { it.copy(dealsOpen = true, deals = null, dealsError = false, dealsCategory = null) }
+        listJob = viewModelScope.launch {
+            try { val d = repo.deals(_state.value.index?.at.orEmpty()); _state.update { it.copy(deals = d) } }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _state.update { it.copy(dealsError = true) } }
+        }
+    }
+
+    fun dealsCategory(id: String?) = _state.update { it.copy(dealsCategory = id) }
+    fun openDeal(d: Deal) { open(d.product); volume(d.offer.volume) }
+
     fun filter(s: String) = _state.update { it.copy(filter = s) }
     fun sort(s: ListSort) = _state.update { it.copy(sort = s) }
     private fun product(f: (ProductState) -> ProductState) = _state.update { s -> s.copy(product = s.product?.let(f)) }
@@ -148,6 +171,7 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         when {
             s.product != null -> { liveJob?.cancel(); _state.update { it.copy(product = null) } }
+            s.dealsOpen -> { listJob?.cancel(); _state.update { it.copy(dealsOpen = false, deals = null) } }
             s.category != null -> { listJob?.cancel(); _state.update { it.copy(category = null, rows = null, filter = "") } }
             else -> return false
         }

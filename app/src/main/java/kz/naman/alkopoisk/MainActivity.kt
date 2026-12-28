@@ -2,8 +2,12 @@ package kz.naman.alkopoisk
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -17,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,6 +44,9 @@ class MainActivity : ComponentActivity() {
         val t = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(SystemBarStyle.light(t, t), SystemBarStyle.light(t, t))
         val intro = mutableStateOf(claimIntro(this))
+        PriceWatch.channel(this)
+        PriceWatch.schedule(this)
+        if (savedInstanceState == null) fromNotification(intent)
         setContent {
             if (intro.value) {
                 AppTheme { IntroPlayer { intro.value = false } }
@@ -49,10 +57,15 @@ class MainActivity : ComponentActivity() {
             val c by cat.state.collectAsStateWithLifecycle()
             val list = key(c.category?.id, c.filter, c.sort) { rememberLazyListState() } // место в списке не теряется после карточки
             val k by cart.state.collectAsStateWithLifecycle()
-            BackHandler(enabled = k.open || s.query != null || c.category != null || c.product != null) { if (k.open) cart.close() else if (!cat.back()) vm.home() }
+            val dealsList = key(c.dealsCategory) { rememberLazyListState() }
+            BackHandler(enabled = c.dealsOpen || k.open || s.query != null || c.category != null || c.product != null) { if (k.open) cart.close() else if (!cat.back()) vm.home() }
             val favorites by drinks.state.collectAsStateWithLifecycle()
             androidx.compose.runtime.CompositionLocalProvider(
-                LocalDrinks provides DrinkActions(favorites, drinks::toggle, drinks::refresh, drinks::stop)
+                LocalDrinks provides DrinkActions(favorites, { o, all, x ->
+                    val before = favorites.rows.size
+                    drinks.toggle(o, all, x)
+                    if (drinks.state.value.rows.size > before && !notify.value && !asked) { asked = true; enableNotify(false) }
+                }, drinks::refresh, drinks::stop, notify.value, { enableNotify(true) })
             ) {
             AppTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -62,7 +75,7 @@ class MainActivity : ComponentActivity() {
                             confirmButton = { androidx.compose.material3.TextButton(cart::dismissError) { androidx.compose.material3.Text("Понятно") } })
                     }
                     val p = c.product
-                    val bar = (s.query != null || c.category != null || p != null) && k.items.isNotEmpty() && !k.open && !WindowInsets.isImeVisible
+                    val bar = (s.query != null || c.dealsOpen || c.category != null || p != null) && k.items.isNotEmpty() && !k.open && !WindowInsets.isImeVisible
                     Column {
                     Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars) else Modifier.weight(1f)) { when {
                         k.checkout != null -> CheckoutScreen(k.checkout!!, k.items.filter { it.offer.store == k.checkout }, cart::checkoutDone)
@@ -70,9 +83,10 @@ class MainActivity : ComponentActivity() {
                             { files { saveCopy.launch("AlkoGo-${java.time.LocalDate.now()}.json") } }, { files { openCopy.launch(arrayOf("*/*")) } })
                         k.open -> CartScreen(k, cart::close, cart::change, cart::pick, cart::clear, cart::refresh, { share(Cart.text(k.items)) }, ::open, cart::checkout, { cart.ordered(it) }, cart::history)
                         p != null -> ProductScreen(p, { cat.back() }, cat::volume, cat::byLitre, ::open, CartActions(k.counts, { cart.add(it, p.offers, p.product) }, cart::change))
+                        c.dealsOpen -> DealsScreen(c, dealsList, { cat.back() }, cat::dealsCategory, cat::openDeals, cat::openDeal)
                         c.category != null -> CategoryScreen(c, list, { cat.back() }, cat::filter, cat::sort, { cat.open(c.category!!) }, cat::open)
                         else -> SearchScreen(s, vm::input, vm::search, vm::volume, vm::sort, vm::forget, ::open, u, vm::checkUpdate, { u.release?.let { open(it.url) } }, c, cat::open, cat::loadIndex,
-                            CartActions(k.counts, { cart.add(it, s.offers) }, cart::change), onList = cart::open, onStar = vm::star, onBottle = cat::openBottle)
+                            CartActions(k.counts, { cart.add(it, s.offers) }, cart::change), onList = cart::open, onStar = vm::star, onBottle = cat::openBottle, onDeals = cat::openDeals, favoritesAt = favoritesAt.intValue)
                     } }
                     if (bar) CartBar(k, cart::open)
                     }
@@ -119,7 +133,36 @@ class MainActivity : ComponentActivity() {
         try { run() } catch (_: ActivityNotFoundException) { cart.say("На телефоне не нашлось приложения для работы с файлами.") }
     }
 
-    override fun onStart() { super.onStart(); if (!BuildConfig.DEBUG) vm.checkUpdate(); cat.loadIndex() }
+    private val notify = mutableStateOf(false)
+    private val favoritesAt = mutableIntStateOf(0)
+    private var asked = false
+    private var settings = false // после отказа система окно больше не покажет, ведём в настройки
+    private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        notify.value = PriceWatch.allowed(this)
+        if (!ok && settings) openNotifySettings()
+    }
+
+    private fun enableNotify(settings: Boolean) {
+        this.settings = settings
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else if (settings) openNotifySettings()
+    }
+
+    private fun openNotifySettings() =
+        try { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) } catch (_: ActivityNotFoundException) { }
+
+    /** Нажали на уведомление о цене: показываем избранное поверх того, что было открыто. */
+    private fun fromNotification(i: Intent) {
+        if (!i.getBooleanExtra(PriceWatch.OPEN, false)) return
+        i.removeExtra(PriceWatch.OPEN)
+        if (cart.state.value.checkout != null) return // не прерываем оформление заказа
+        cart.hideHistory(); cart.close(); while (cat.back()) Unit; vm.home()
+        favoritesAt.intValue++
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); fromNotification(intent) }
+
+    override fun onStart() { super.onStart(); notify.value = PriceWatch.allowed(this); if (!BuildConfig.DEBUG) vm.checkUpdate(); cat.loadIndex() }
 
     private fun share(text: String) =
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))

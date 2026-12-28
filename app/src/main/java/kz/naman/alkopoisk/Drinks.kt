@@ -129,6 +129,9 @@ class DrinkActions(
     val toggle: (Offer, List<Offer>, Product?) -> Unit = { _, _, _ -> },
     val refresh: () -> Unit = {},
     val stop: () -> Unit = {},
+    /** Включены ли уведомления о снижении цен; null — не показывать строку о них. */
+    val notify: Boolean? = null,
+    val enableNotify: () -> Unit = {},
 )
 val LocalDrinks = compositionLocalOf { DrinkActions() }
 

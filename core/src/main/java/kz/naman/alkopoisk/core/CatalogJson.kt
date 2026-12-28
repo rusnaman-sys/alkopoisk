@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class Category(val id: String, val title: String, val count: Int, val image: String?)
-data class CatalogIndex(val at: String, val categories: List<Category>)
+data class CatalogIndex(val at: String, val categories: List<Category>, val deals: Int = 0)
 
 /** Формат файлов каталога: их пишет сборщик и читает приложение. */
 object CatalogJson {
@@ -35,6 +35,6 @@ object CatalogJson {
 
     fun index(s: String): CatalogIndex = JSONObject(s).let { j ->
         val a = j.getJSONArray("sections")
-        CatalogIndex(j.getString("at"), a.list { i -> a.getJSONObject(i).let { Category(it.getString("id"), it.getString("t"), it.getInt("n"), it.optString("i").ifEmpty { null }) } })
+        CatalogIndex(j.getString("at"), a.list { i -> a.getJSONObject(i).let { Category(it.getString("id"), it.getString("t"), it.getInt("n"), it.optString("i").ifEmpty { null }) } }, j.optInt("deals"))
     }
 }

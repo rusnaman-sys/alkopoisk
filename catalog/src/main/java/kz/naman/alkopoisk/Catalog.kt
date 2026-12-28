@@ -108,10 +108,19 @@ fun main(a: Array<String>) = runBlocking {
     volumes(all, known, a.getOrNull(1)?.toInt() ?: 400)
     volFile.writeText(JSONObject(known as Map<*, *>).toString())
 
+    // Повреждённую историю не заменяем пустой: программа упадёт, и останется вчерашний каталог
+    val day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Almaty")).toEpochDay().toInt()
+    val priceFile = File(out, "prices.json")
+    val history = PriceHistory(priceFile.takeIf { it.exists() }?.readText())
+    val latest = all.values.flatten().associate { it.url to it.price }
+    latest.forEach { (u, p) -> history.record(u, p, day) }
+    val grouped = LinkedHashMap<String, List<Product>>()
+
     val index = JSONArray()
     for (s in sections) {
         val offers = all[s.id]!!.map { o -> if (o.volume == null) o.copy(volume = known[o.url]?.takeIf { it > 0 }) else o }
         val products = Products.group(offers).sortedWith(compareBy({ -it.stores }, { -it.offers.size }, { it.name.lowercase() }))
+        grouped[s.id] = products
         println("%-10s предложений %4d, напитков %4d, в 2+ магазинах %4d, без объёма %3d | %s".format(s.id, offers.size, products.size, products.count { it.stores > 1 },
             offers.count { it.volume == null }, offers.groupingBy { it.store }.eachCount()))
         File(out, "${s.id}.json").writeText(CatalogJson.products(products))
@@ -121,6 +130,11 @@ fun main(a: Array<String>) = runBlocking {
     val stores = all.values.flatten().map { it.store }.toSet()
     // Полупустой каталог не публикуем: пусть останется вчерашний
     check(total > 2000 && stores.size >= 3) { "Каталог неполный: $total предложений, магазины $stores" }
-    File(out, "index.json").writeText(JSONObject().put("at", Instant.now().toString()).put("sections", index).toString())
+    val deals = Deals.find(grouped, history, day)
+    println("Акции: магазины объявили ${all.values.flatten().count { it.oldPrice != null }}, проверку прошли ${deals.size}: ${deals.groupingBy { it.proof }.eachCount()}")
+    File(out, "deals.json").writeText(Deals.save(deals))
+    File(out, "latest.json").writeText(JSONObject(latest as Map<*, *>).toString())
+    priceFile.writeText(history.save(day))
+    File(out, "index.json").writeText(JSONObject().put("at", Instant.now().toString()).put("sections", index).put("deals", deals.size).toString())
     println("Всего $total")
 }

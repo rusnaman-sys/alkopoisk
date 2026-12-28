@@ -42,6 +42,11 @@ jobs:
         run: mkdir -p out && curl -sf -o out/volumes.json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/catalog/volumes.json" || rm -f out/volumes.json
       - name: Вчерашний Магнум
         run: curl -sf -o out/magnum.json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/catalog/magnum.json" || rm -f out/magnum.json
+      - name: История цен
+        # Нет файла — начинаем историю заново; любая другая ошибка останавливает сборку, чтобы не потерять накопленное
+        run: |
+          C=$(curl -s --retry 4 --retry-all-errors -o out/prices.json -w '%{http_code}' "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/catalog/prices.json" || true)
+          echo "HTTP $C"; if [ "$C" = 404 ]; then rm -f out/prices.json; elif [ "$C" != 200 ]; then exit 1; fi
       - name: Магнум
         continue-on-error: true
         run: pip install -q --break-system-packages playwright && playwright install --with-deps --only-shell chromium >/dev/null && python3 tools/magnum.py out/magnum.json

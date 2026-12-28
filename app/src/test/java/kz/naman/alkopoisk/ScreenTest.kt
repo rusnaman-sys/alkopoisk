@@ -187,4 +187,23 @@ class ScreenTest {
         rule.setContent { AppTheme { androidx.compose.material3.Surface { PurchaseHistory(CartState(purchases = listOf(Purchase("1", 1798373194484, Cart.add(emptyList(), o, emptyList())))), {}, {}, {}) } } }; shot("history")
         rule.onNodeWithText("Сохранить копию").assertIsDisplayed(); rule.onNodeWithText("Восстановить").assertIsDisplayed()
     }
+
+    @Test fun deals() {
+        val a = o("XO", "Виски Aerstone Sea Cask 0,7 л. В подарочной коробке", 9155, 18305, .7, "a"); val b = o("Lux Alco", "Виски Aerstone Sea Cask 0.70L", 21000, null, .7, "b")
+        val j = o("Magnum", "Ликер Baileys Original 17%, 0.5 л", 8000, null, .5, "j")
+        val l = listOf(kz.naman.alkopoisk.core.Deal("whisky", Product("Aerstone", setOf("x"), null, listOf(a, b)), "a", 18305, kz.naman.alkopoisk.core.Proof.Market, 3),
+            kz.naman.alkopoisk.core.Deal("liqueur", Product("Baileys", setOf("y"), null, listOf(j)), "j", 10500, kz.naman.alkopoisk.core.Proof.History))
+        var opened = ""
+        val index = CatalogIndex("2026-12-28T07:00:00Z", listOf(Category("whisky", "Виски", 5, null), Category("liqueur", "Ликёры и настойки", 5, null)), 2)
+        val page = androidx.compose.runtime.mutableStateOf(0)
+        rule.setContent { AppTheme { androidx.compose.material3.Surface {
+            if (page.value == 0) DealsScreen(CatalogState(index = index, dealsOpen = true, deals = l), androidx.compose.foundation.lazy.rememberLazyListState(), {}, {}, {}, { opened = it.url })
+            else SearchScreen(UiState(), {}, {}, {}, {}, {}, {}, UpdateState(checked = true), catalog = CatalogState(index = index), onDeals = { opened = "deals" })
+        } } }
+        shot("deals")
+        rule.onNodeWithText("Дешевле, чем ещё в 3 магазинах").performClick(); assertEquals("a", opened)
+        rule.runOnIdle { page.value = 1 }
+        shot("home_deals")
+        rule.onNodeWithText("Только проверенные скидки").performClick(); assertEquals("deals", opened)
+    }
 }

@@ -71,7 +71,7 @@ fun SearchScreen(
     update: UpdateState = UpdateState(), onCheck: () -> Unit = {}, onUpdate: () -> Unit = {},
     catalog: CatalogState = CatalogState(), onCategory: (Category) -> Unit = {}, onRetryCatalog: () -> Unit = {},
     cart: CartActions = CartActions(), onList: () -> Unit = {}, onStar: (String) -> Unit = {},
-    onBottle: (BottleMatch) -> Unit = {},
+    onBottle: (BottleMatch) -> Unit = {}, onDeals: () -> Unit = {}, favoritesAt: Int = 0,
 ) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -101,6 +101,7 @@ fun SearchScreen(
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var saved by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(favoritesAt) { if (favoritesAt > 0) saved = true } // пришли из уведомления
     val drinks = LocalDrinks.current
     val favorites = drinks.state
     if (saved && s.query == null) DisposableEffect(Unit) {
@@ -127,7 +128,10 @@ fun SearchScreen(
                     }
                     input()
                     UpdateBanner(update, onUpdate)
-                    if (!saved) DrinkShelf(catalog, onCategory, onRetryCatalog)
+                    if (!saved) {
+                        DrinkShelf(catalog, onCategory, onRetryCatalog)
+                        catalog.index?.deals?.takeIf { it > 0 }?.let { DealsCard(it, onDeals) }
+                    }
                 }
                 if (saved) {
                     item {
@@ -136,6 +140,11 @@ fun SearchScreen(
                             if (favorites.rows.isNotEmpty()) TextButton(drinks.refresh, enabled = !favorites.busy) {
                                 Text(if (favorites.busy) "Проверяю…" else "Обновить цены")
                             }
+                        }
+                        when (drinks.notify) {
+                            true -> Text("Сообщу, если цена снизится больше чем на 1 000 ₸", color = Muted, fontSize = 13.sp)
+                            false -> TextButton(drinks.enableNotify) { Text("Включить уведомления о снижении цен") }
+                            null -> {}
                         }
                         if (favorites.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (favorites.rows.isEmpty()) Text("Откройте карточку товара и нажмите на сердечко вверху.",
