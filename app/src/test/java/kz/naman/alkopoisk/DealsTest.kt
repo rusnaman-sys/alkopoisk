@@ -56,4 +56,13 @@ class DealsTest {
         assertEquals("Magnum", d.store); assertEquals(2000, d.by); assertEquals("XO" to 8800, d.better)
         assertTrue(PriceWatch.compare(listOf(row), emptyMap(), w, 2).let { it.second.isEmpty() && it.first == w }) // магазин выпал из каталога
     }
+
+    @Test fun keepsStoreThatWentSilent() {
+        fun l(store: String, n: Int) = List(n) { o(store, 1000).copy(url = "$store$it") }
+        val now = java.time.Instant.parse("2026-12-29T07:00:00Z"); val day = java.time.Duration.ofDays(1)
+        val old = mapOf("wine" to l("a", 100) + l("b", 100) + l("c", 5), "beer" to l("d", 20))
+        val got = mapOf("wine" to l("a", 80) + l("b", 40))
+        assertEquals(setOf("b", "d"), keep(old, got, emptyMap(), now))
+        assertEquals(setOf("d"), keep(old, got, mapOf("b" to now - day.multipliedBy(4), "d" to now - day), now))
+    }
 }

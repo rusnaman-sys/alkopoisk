@@ -43,6 +43,7 @@ private suspend fun pages(store: Store, max: Int, url: (Int) -> String): List<Of
         val got = try { store.parse(store.load(u), u).offers } catch (e: Exception) {
             if (p == 1) System.err.println("${store.name} $u: $e"); break
         }
+        if (p == 1 && got.isEmpty()) System.err.println("${store.name} $u: страница без товаров")
         val n = seen.size
         got.forEach { seen.putIfAbsent(it.url, it) }
         if (seen.size == n) break
@@ -109,14 +110,27 @@ private suspend fun build(city: City, out: File, min: Int, budget: Int = 0, raw:
     val volFile = File(out, "volumes.json")
     val known = HashMap<String, Double>()
     if (volFile.exists()) JSONObject(volFile.readText()).let { j -> j.keys().forEach { known[it] = j.getDouble(it) } }
-    val found: Map<String, List<Offer>> = if (raw?.exists() == true) JSONObject(raw.readText()).let { j -> sections.associate { s -> s.id to j.getJSONArray(s.id).map { CatalogJson.offer(it as JSONObject) } } }
+    // Прошлые цены по магазинам: ими закрываем дыру, если магазин сегодня не ответил
+    val old: Map<String, List<Offer>> = sections.associate { s -> s.id to File(out, "${s.id}.json").let { f -> if (f.exists()) CatalogJson.products(f.readText()).flatMap { it.offers }.distinctBy { it.url } else emptyList() } }
+    val marks = File(out, "stores.json")
+    val seen = HashMap<String, Instant>()
+    if (marks.exists()) JSONObject(marks.readText()).let { j -> j.keys().forEach { seen[it] = Instant.parse(j.getString(it)) } }
+    val offline = System.getenv("OFFLINE") != null
+    val found: Map<String, List<Offer>> = if (offline) old.mapValues { (_, l) -> l.filter { it.store != Magnum.name && it.store != Toimart.name } }
+    else if (raw?.exists() == true) JSONObject(raw.readText()).let { j -> sections.associate { s -> s.id to j.getJSONArray(s.id).map { CatalogJson.offer(it as JSONObject) } } }
     else crawl(city).also { m -> raw?.writeText(JSONObject().apply { m.forEach { (k, v) -> put(k, JSONArray(v.map { CatalogJson.offer(it) })) } }.toString()) }
     val mag = magnum(File(out, "magnum.json"))
-    val tm = if (city != City.Almaty) emptyMap() else try { Toimart.catalog() } catch (e: java.io.IOException) {
+    val tm = if (city != City.Almaty) emptyMap() else if (offline) old.mapValues { (_, l) -> l.filter { it.store == Toimart.name } } else try { Toimart.catalog() } catch (e: java.io.IOException) {
         System.err.println("TOIMART: $e")
         emptyMap()
     }
-    val all = found.mapValues { (k, v) -> v + mag[k].orEmpty() + tm[k].orEmpty() }
+    val fresh = found.mapValues { (k, v) -> v + mag[k].orEmpty() + tm[k].orEmpty() }
+    val now = Instant.now()
+    val kept = keep(old, fresh, seen, now) - Magnum.name // у Магнума своя отметка времени
+    kept.forEach { System.err.println("$it: сегодня почти пусто, оставляем цены от ${seen[it] ?: "прошлого раза"}") }
+    fresh.values.flatten().map { it.store }.toSet().minus(kept).forEach { seen[it] = now }
+    kept.forEach { seen.putIfAbsent(it, now) }
+    val all = sections.associate { s -> s.id to fresh[s.id].orEmpty().filter { it.store !in kept } + old[s.id].orEmpty().filter { it.store in kept } }
     val total = all.values.sumOf { it.size }
     val stores = all.values.flatten().groupingBy { it.store }.eachCount()
     println("${city.title}: всего $total, $stores")
@@ -128,7 +142,8 @@ private suspend fun build(city: City, out: File, min: Int, budget: Int = 0, raw:
     val history = PriceHistory(priceFile.takeIf { it.exists() }?.readText())
     if (budget > 0) { volumes(all, known, budget); volFile.writeText(JSONObject(known as Map<*, *>).toString()) }
 
-    val latest = all.values.flatten().associate { it.url to it.price }
+    // Старые цены не выдаём за сегодняшние: ни в историю, ни в уведомления, ни в акции
+    val latest = all.values.flatten().filter { it.store !in kept }.associate { it.url to it.price }
     latest.forEach { (u, p) -> history.record(u, p, day) }
     val grouped = LinkedHashMap<String, List<Product>>()
     val index = JSONArray()
@@ -141,15 +156,17 @@ private suspend fun build(city: City, out: File, min: Int, budget: Int = 0, raw:
         File(out, "${s.id}.json").writeText(CatalogJson.products(products))
         if (products.isNotEmpty() || city == City.Almaty) index.put(JSONObject().put("id", s.id).put("t", s.title).put("n", products.size).put("i", products.firstOrNull { it.image != null }?.image))
     }
-    val deals = Deals.find(grouped, history, day)
+    val deals = Deals.find(grouped, history, day).filter { it.offer.store !in kept }
     println("Акции: магазины объявили ${all.values.flatten().count { it.oldPrice != null }}, проверку прошли ${deals.size}: ${deals.groupingBy { it.proof }.eachCount()}")
     File(out, "deals.json").writeText(Deals.save(deals))
     File(out, "latest.json").writeText(JSONObject(latest as Map<*, *>).toString())
     priceFile.writeText(history.save(day))
+    marks.writeText(JSONObject(seen.mapValues { it.value.toString() } as Map<*, *>).toString())
     File(out, "index.json").writeText(JSONObject().put("at", Instant.now().toString()).put("sections", index).put("deals", deals.size).toString())
 }
 
-/** Аргументы: папка результата, лимит карточек Champagne, файл сырых данных Алматы (для отладки склейки). ONLY=astana собирает один город. */
+/** Аргументы: папка результата, лимит карточек Champagne, файл сырых данных Алматы (для отладки склейки). ONLY=astana собирает один город,
+ * OFFLINE=1 пересобирает из уже скачанного, не обращаясь к магазинам. */
 fun main(a: Array<String>) = runBlocking {
     val out = File(a.getOrElse(0) { "out" })
     val only = System.getenv("ONLY")
