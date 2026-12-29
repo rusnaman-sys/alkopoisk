@@ -1,8 +1,8 @@
 name: Каталог
 on:
-  # Kaspi разрешает обход с 04:00 до 08:45 UTC, а GitHub запускает расписание с опозданием до нескольких часов.
-  # Поэтому попыток несколько; лишние останавливает шаг «Пора ли»
-  schedule: [{ cron: "23 1 * * *" }, { cron: "37 2 * * *" }, { cron: "7 4 * * *" }, { cron: "19 6 * * *" }]
+  # GitHub запускает расписание с опозданием до десяти часов, поэтому попыток много; лишние останавливает шаг «Пора ли».
+  # Сами магазины обходим в любое время, а Kaspi разрешает обход только с 04:00 до 08:45 UTC: за этим следит tools/magnum.py
+  schedule: [{ cron: "23 17,19,21,23 * * *" }, { cron: "41 1,3,5,7 * * *" }]
   workflow_dispatch:
   push: { branches: [main], paths: ["catalog/**", "core/**", "tools/magnum.py", ".github/workflows/catalog.yml"] }
 permissions: { contents: write }
@@ -16,15 +16,19 @@ jobs:
         id: due
         run: |
           python3 - <<'E' | tee -a "$GITHUB_OUTPUT"
-          import datetime, json, os, urllib.request
+          import datetime, json, os, sys, urllib.request
+          def age(name):
+              try:
+                  d = json.load(urllib.request.urlopen(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/catalog/{name}", timeout=30))
+                  return (now - datetime.datetime.fromisoformat(d["at"][:19] + "+00:00")).total_seconds() / 3600
+              except Exception: return 1e9
           go = True
           if os.environ["GITHUB_EVENT_NAME"] == "schedule":
               now = datetime.datetime.now(datetime.timezone.utc); t = now.hour * 60 + now.minute
-              try:
-                  d = json.load(urllib.request.urlopen(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/catalog/magnum.json", timeout=30))
-                  age = (now - datetime.datetime.fromisoformat(d["at"].replace("Z", "+00:00"))).total_seconds() / 3600
-              except Exception: age = 1e9
-              go = 240 <= t < 495 and age >= 20
+              made = age("index.json"); magnum = max(age("magnum.json"), age("astana/magnum.json"))
+              # Каталогу почти сутки — пересобираем. В часы Kaspi пересобираем и ради Магнума, но не чаще раза в три часа
+              go = made >= 18 or (240 <= t < 480 and magnum >= 20 and made >= 3)
+              print(f"каталогу {made:.1f} ч, Магнуму {magnum:.1f} ч", file=sys.stderr)
           print("go=" + str(go).lower())
           E
   build:
