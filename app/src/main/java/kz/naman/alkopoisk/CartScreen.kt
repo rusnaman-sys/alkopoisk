@@ -116,6 +116,10 @@ fun CartScreen(
                             }
                         }
                     }
+                    if (store == kz.naman.alkopoisk.core.Cantina.name || store == kz.naman.alkopoisk.core.Kingfisher.name) {
+                        Text("Здесь корзину заранее собрать нельзя. Открой напиток и добавь его на сайте.", Modifier.padding(top = 10.dp), color = muted, fontSize = 13.sp)
+                        l.forEach { i -> TextButton({ open(i.url) }) { Text("Открыть: ${i.product.name}, ${i.qty} шт.", maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+                    }
                     TextButton({ bought = store }) { Text("Уже купил · сохранить в историю") }
                 }
             }

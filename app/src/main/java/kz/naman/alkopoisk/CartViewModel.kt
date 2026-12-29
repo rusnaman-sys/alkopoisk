@@ -105,12 +105,12 @@ data class CartState(
     val counts: Map<String, Int> = items.associate { it.url to it.qty }
 }
 
-class CartViewModel(app: Application) : AndroidViewModel(app) {
-    internal val file = File(app.filesDir, "cart.json")
+class CartViewModel @JvmOverloads constructor(app: Application, city: City = City.now) : AndroidViewModel(app) {
+    internal val file = File(app.filesDir, city.key("cart") + ".json")
     private val _state = MutableStateFlow(CartState(runCatching { Cart.load(file.readText()) }.getOrDefault(emptyList())))
     val state = _state.asStateFlow()
     private var job: Job? = null
-    private val log = PurchaseLog(File(app.noBackupFilesDir, "purchases"))
+    private val log = PurchaseLog(File(app.noBackupFilesDir, city.key("purchases")))
     private var reading: Job? = null
 
     fun history() {

@@ -42,7 +42,7 @@ data class UiState(
 }
 
 class SearchViewModel(app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("app", Context.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences(kz.naman.alkopoisk.core.City.now.key("app"), Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(UiState(stars = prefs.getStringSet("stars", emptySet()).orEmpty().toSet(), previews = readPreviews(prefs.getString("previews", null)), history = prefs.getString("history", "").orEmpty().split('\n').filter { it.isNotBlank() }))
     val state = _state.asStateFlow()
     private var job: Job? = null

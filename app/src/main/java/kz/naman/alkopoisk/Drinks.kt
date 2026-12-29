@@ -20,6 +20,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kz.naman.alkopoisk.core.City
 import kz.naman.alkopoisk.core.Offer
 import kz.naman.alkopoisk.core.Product
 import kz.naman.alkopoisk.core.Products
@@ -57,8 +58,8 @@ internal fun readDrinks(raw: String): List<SavedDrink> {
 }
 
 data class DrinkState(val rows: List<SavedDrink> = emptyList(), val busy: Boolean = false)
-class DrinksViewModel(app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("favorite_drinks", 0)
+class DrinksViewModel @JvmOverloads constructor(app: Application, city: City = City.now) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences(city.key("favorite_drinks"), 0)
     private val data = MutableStateFlow(DrinkState(readDrinks(prefs.getString("v1", "[]") ?: "[]")))
     val state = data.asStateFlow()
     private var job: Job? = null

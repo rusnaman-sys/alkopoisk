@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kz.naman.alkopoisk.core.Category
+import kz.naman.alkopoisk.core.City
 import kz.naman.alkopoisk.core.Magnum
 import kz.naman.alkopoisk.core.Offer
 
@@ -72,6 +74,7 @@ fun SearchScreen(
     catalog: CatalogState = CatalogState(), onCategory: (Category) -> Unit = {}, onRetryCatalog: () -> Unit = {},
     cart: CartActions = CartActions(), onList: () -> Unit = {}, onStar: (String) -> Unit = {},
     onBottle: (BottleMatch) -> Unit = {}, onDeals: () -> Unit = {}, favoritesAt: Int = 0,
+    city: City = City.Almaty, onCity: (City) -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -98,6 +101,8 @@ fun SearchScreen(
             keyboardActions = KeyboardActions(onSearch = { go(s.input) }),
         )
     }
+    var cities by remember { mutableStateOf(false) }
+    if (cities) CityDialog(city, onCity) { cities = false }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var saved by rememberSaveable { mutableStateOf(false) }
@@ -122,9 +127,11 @@ fun SearchScreen(
                 item {
                     Image(painterResource(R.drawable.alkogo_brand), "AlkoGo. Твой алконавигатор",
                         Modifier.fillMaxWidth().heightIn(max = 128.dp).aspectRatio(3f))
-                    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Выбрать город") { cities = true }.heightIn(min = 44.dp).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.LocationOn, null, Modifier.size(20.dp))
-                        Text(" Алматы", fontWeight = FontWeight.Medium)
+                        Text(" ${city.title}", fontWeight = FontWeight.Medium)
+                        Icon(Icons.Default.ArrowDropDown, null)
                     }
                     input()
                     UpdateBanner(update, onUpdate)

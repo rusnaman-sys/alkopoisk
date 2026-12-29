@@ -121,8 +121,8 @@ internal fun BottleSearch(show: Boolean, close: () -> Unit, choose: (BottleMatch
                 }
                 query = labelQuery(label.text)
                 val suggestion = incompleteBrand(query)
-                busy = "Сравниваю с каталогом Алматы…"
-                val result = findBottles(CatalogRepo(File(context.filesDir, "catalog")), label)
+                busy = "Сравниваю с каталогом ${kz.naman.alkopoisk.core.City.now.title.replace("Астана", "Астаны")}…"
+                val result = findBottles(CatalogRepo(context), label)
                 matches = result.hits
                 if (matches.isEmpty() && suggestion != null) query = suggestion
                 message = when {

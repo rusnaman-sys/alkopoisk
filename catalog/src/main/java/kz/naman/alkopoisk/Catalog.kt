@@ -40,7 +40,7 @@ private suspend fun pages(store: Store, max: Int, url: (Int) -> String): List<Of
     val seen = LinkedHashMap<String, Offer>()
     for (p in 1..max) {
         val u = url(p)
-        val got = try { store.parse(Http.get(u), u).offers } catch (e: Exception) {
+        val got = try { store.parse(store.load(u), u).offers } catch (e: Exception) {
             if (p == 1) System.err.println("${store.name} $u: $e"); break
         }
         val n = seen.size
@@ -57,15 +57,27 @@ private suspend fun champagne(s: Section): List<Offer> = s.champ.flatMap { w ->
     try { Champagne.parse(Http.get(u), u).offers.filter { Text.normalize(it.title).startsWith(w.replace('ё', 'е')) } } catch (e: Exception) { System.err.println("Champagne $w: $e"); emptyList() }
 }
 
+/** Разделы сайта XO в Астане названы иначе, чем в Алматы. */
+private val xoAstana = mapOf(
+    "whisky" to "whisky", "vodka" to "vodka", "cognac" to "cognac", "wine" to "wine port-wine", "sparkling" to "sparkling-champagne", "beer" to "beer", "rum" to "rum", "gin" to "gin",
+    "tequila" to "tequila mezcal", "liqueur" to "liqueur infusions absinthe", "vermouth" to "vermouth", "brandy" to "brandy armagnac kalvados chacha", SYRUP to "syrups",
+)
+
+private fun astana(): List<suspend (Section) -> List<Offer>> = listOf(
+    { s -> xoAstana[s.id].orEmpty().list().flatMap { c -> pages(XoAstana, 40) { "${XoAstana.home}/collection/$c.json?page_size=100&page=$it" } } },
+    { s -> s.alma.flatMap { c -> pages(AlmaWineAstana, 80) { "${AlmaWineAstana.home}/catalog/$c/" + if (it > 1) "?PAGEN_1=$it" else "" } } },
+    { s -> listOf(Cantina, Kingfisher).flatMap { st -> try { st.all() } catch (e: Exception) { System.err.println("${st.name}: $e"); emptyList() }.filter { st.section(it.title) == s.id } } },
+)
+
 /** Alcomag в обход не входит: его robots.txt закрывает страницы с параметрами. Его цены приложение спрашивает вживую. */
-private suspend fun crawl(): Map<String, List<Offer>> = coroutineScope {
-    val jobs = listOf<suspend (Section) -> List<Offer>>(
+private suspend fun crawl(city: City): Map<String, List<Offer>> = coroutineScope {
+    val jobs = if (city == City.Astana) astana() else listOf<suspend (Section) -> List<Offer>>(
         { s -> s.xo.flatMap { c -> pages(Xo, 40) { "${Xo.home}/collection/$c.json?page_size=100&page=$it" } } },
         { s -> s.alma.flatMap { c -> pages(AlmaWine, 80) { "${AlmaWine.home}/catalog/$c/" + if (it > 1) "?PAGEN_1=$it" else "" } } },
         { s -> s.elit.flatMap { c -> pages(Elitalco, 90) { "${Elitalco.home}/ru/catalog/$c/" + if (it > 1) "?page=$it" else "" } } },
         { s -> s.lux.flatMap { c -> pages(LuxAlco, 90) { "${LuxAlco.home}/shop/$c" + if (it > 1) "?page=$it" else "" } } },
         { s -> champagne(s) },
-        { s -> if (s.id != SYRUP) emptyList() else (Search.syrupStores - Magnum).flatMap { st -> try { st.syrups() } catch (e: Exception) { System.err.println("${st.name} сиропы: $e"); emptyList() } } },
+        { s -> if (s.id != SYRUP) emptyList() else (City.Almaty.syrupStores - Magnum).flatMap { st -> try { st.syrups() } catch (e: Exception) { System.err.println("${st.name} сиропы: $e"); emptyList() } } },
     )
     val parts = jobs.map { j -> async { sections.associate { it.id to j(it) } } }.awaitAll()
     sections.associate { s -> s.id to parts.flatMap { it[s.id]!! }.distinctBy { it.url } }
@@ -90,32 +102,35 @@ private suspend fun volumes(all: Map<String, List<Offer>>, known: MutableMap<Str
     }
 }
 
-/** Аргументы: папка результата, лимит карточек Champagne, файл сырых данных (для отладки склейки). */
-fun main(a: Array<String>) = runBlocking {
-    val out = File(a.getOrElse(0) { "out" }).apply { mkdirs() }
+/** Собирает каталог города в папку [out]. [min] — меньше скольких предложений каталог считаем неполным. */
+private suspend fun build(city: City, out: File, min: Int, budget: Int = 0, raw: File? = null) {
+    out.mkdirs()
+    println("== ${city.title}")
     val volFile = File(out, "volumes.json")
     val known = HashMap<String, Double>()
     if (volFile.exists()) JSONObject(volFile.readText()).let { j -> j.keys().forEach { known[it] = j.getDouble(it) } }
-    val raw = a.getOrNull(2)?.let(::File)
     val found: Map<String, List<Offer>> = if (raw?.exists() == true) JSONObject(raw.readText()).let { j -> sections.associate { s -> s.id to j.getJSONArray(s.id).map { CatalogJson.offer(it as JSONObject) } } }
-    else crawl().also { m -> raw?.writeText(JSONObject().apply { m.forEach { (k, v) -> put(k, JSONArray(v.map { CatalogJson.offer(it) })) } }.toString()) }
+    else crawl(city).also { m -> raw?.writeText(JSONObject().apply { m.forEach { (k, v) -> put(k, JSONArray(v.map { CatalogJson.offer(it) })) } }.toString()) }
     val mag = magnum(File(out, "magnum.json"))
-    val tm = try { Toimart.catalog() } catch (e: java.io.IOException) {
+    val tm = if (city != City.Almaty) emptyMap() else try { Toimart.catalog() } catch (e: java.io.IOException) {
         System.err.println("TOIMART: $e")
         emptyMap()
     }
     val all = found.mapValues { (k, v) -> v + mag[k].orEmpty() + tm[k].orEmpty() }
-    volumes(all, known, a.getOrNull(1)?.toInt() ?: 400)
-    volFile.writeText(JSONObject(known as Map<*, *>).toString())
-
+    val total = all.values.sumOf { it.size }
+    val stores = all.values.flatten().groupingBy { it.store }.eachCount()
+    println("${city.title}: всего $total, $stores")
+    // Полупустой каталог не публикуем: пусть останется вчерашний. Проверяем до первой записи в папку
+    check(total > min && stores.size >= 3) { "Каталог неполный (${city.title}): $total предложений, магазины $stores" }
     // Повреждённую историю не заменяем пустой: программа упадёт, и останется вчерашний каталог
     val day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Almaty")).toEpochDay().toInt()
     val priceFile = File(out, "prices.json")
     val history = PriceHistory(priceFile.takeIf { it.exists() }?.readText())
+    if (budget > 0) { volumes(all, known, budget); volFile.writeText(JSONObject(known as Map<*, *>).toString()) }
+
     val latest = all.values.flatten().associate { it.url to it.price }
     latest.forEach { (u, p) -> history.record(u, p, day) }
     val grouped = LinkedHashMap<String, List<Product>>()
-
     val index = JSONArray()
     for (s in sections) {
         val offers = all[s.id]!!.map { o -> if (o.volume == null) o.copy(volume = known[o.url]?.takeIf { it > 0 }) else o }
@@ -124,17 +139,22 @@ fun main(a: Array<String>) = runBlocking {
         println("%-10s предложений %4d, напитков %4d, в 2+ магазинах %4d, без объёма %3d | %s".format(s.id, offers.size, products.size, products.count { it.stores > 1 },
             offers.count { it.volume == null }, offers.groupingBy { it.store }.eachCount()))
         File(out, "${s.id}.json").writeText(CatalogJson.products(products))
-        index.put(JSONObject().put("id", s.id).put("t", s.title).put("n", products.size).put("i", products.firstOrNull { it.image != null }?.image))
+        if (products.isNotEmpty() || city == City.Almaty) index.put(JSONObject().put("id", s.id).put("t", s.title).put("n", products.size).put("i", products.firstOrNull { it.image != null }?.image))
     }
-    val total = all.values.sumOf { it.size }
-    val stores = all.values.flatten().map { it.store }.toSet()
-    // Полупустой каталог не публикуем: пусть останется вчерашний
-    check(total > 2000 && stores.size >= 3) { "Каталог неполный: $total предложений, магазины $stores" }
     val deals = Deals.find(grouped, history, day)
     println("Акции: магазины объявили ${all.values.flatten().count { it.oldPrice != null }}, проверку прошли ${deals.size}: ${deals.groupingBy { it.proof }.eachCount()}")
     File(out, "deals.json").writeText(Deals.save(deals))
     File(out, "latest.json").writeText(JSONObject(latest as Map<*, *>).toString())
     priceFile.writeText(history.save(day))
     File(out, "index.json").writeText(JSONObject().put("at", Instant.now().toString()).put("sections", index).put("deals", deals.size).toString())
-    println("Всего $total")
+}
+
+/** Аргументы: папка результата, лимит карточек Champagne, файл сырых данных Алматы (для отладки склейки). ONLY=astana собирает один город. */
+fun main(a: Array<String>) = runBlocking {
+    val out = File(a.getOrElse(0) { "out" })
+    val only = System.getenv("ONLY")
+    if (only == null || only == City.Almaty.id) build(City.Almaty, out, 2000, a.getOrNull(1)?.toInt() ?: 400, a.getOrNull(2)?.let(::File))
+    // Сбой в другом городе не должен оставить Алматы без свежих цен: в папке города остаётся вчерашнее
+    for (c in City.entries - City.Almaty) if (only == null || only == c.id)
+        try { build(c, File(out, c.id), 800) } catch (e: Exception) { System.err.println("${c.title}: $e"); if (only != null) throw e }
 }

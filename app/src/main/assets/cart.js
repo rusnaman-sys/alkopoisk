@@ -122,6 +122,7 @@
     key: (i, x) => x.id,
     async put(i, x) { await post('/remote/shopping_cart/add_item', JSON.stringify({ source: 'company_site', product_id: x.sign, quantity: i.qty }), { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrf() }); },
   };
+  stores['astana.xo.kz'] = stores['newxo.kz'];
   stores['coffeehub.kz'] = stores['royal-farfor.kz'] = satu;
 
   // Что положили в прошлый раз сами: такую корзину можно заменить без вопроса

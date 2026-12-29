@@ -29,6 +29,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kz.naman.alkopoisk.core.City
 import kz.naman.alkopoisk.core.Magnum
 
 class MainActivity : ComponentActivity() {
@@ -41,12 +42,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Magnum.browser == null) Magnum.browser = KaspiBrowser(application)::get
+        CityPref.load(this) // до первого обращения к моделям: они читают данные этого города
         val t = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(SystemBarStyle.light(t, t), SystemBarStyle.light(t, t))
         val intro = mutableStateOf(claimIntro(this))
         PriceWatch.channel(this)
         PriceWatch.schedule(this)
         if (savedInstanceState == null) fromNotification(intent)
+        if (openFavorites) { openFavorites = false; favoritesAt.intValue++ }
         setContent {
             if (intro.value) {
                 AppTheme { IntroPlayer { intro.value = false } }
@@ -86,7 +89,7 @@ class MainActivity : ComponentActivity() {
                         c.dealsOpen -> DealsScreen(c, dealsList, { cat.back() }, cat::dealsCategory, cat::openDeals, cat::openDeal)
                         c.category != null -> CategoryScreen(c, list, { cat.back() }, cat::filter, cat::sort, { cat.open(c.category!!) }, cat::open)
                         else -> SearchScreen(s, vm::input, vm::search, vm::volume, vm::sort, vm::forget, ::open, u, vm::checkUpdate, { u.release?.let { open(it.url) } }, c, cat::open, cat::loadIndex,
-                            CartActions(k.counts, { cart.add(it, s.offers) }, cart::change), onList = cart::open, onStar = vm::star, onBottle = cat::openBottle, onDeals = cat::openDeals, favoritesAt = favoritesAt.intValue)
+                            CartActions(k.counts, { cart.add(it, s.offers) }, cart::change), onList = cart::open, onStar = vm::star, onBottle = cat::openBottle, onDeals = cat::openDeals, favoritesAt = favoritesAt.intValue, city = City.now, onCity = ::switchCity)
                     } }
                     if (bar) CartBar(k, cart::open)
                     }
@@ -99,12 +102,12 @@ class MainActivity : ComponentActivity() {
     private val saveCopy = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) lifecycleScope.launch {
             val ok = runCatching {
-                val b = cart.backup(drinks.state.value.rows)
-                withContext(Dispatchers.IO) { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(b.write().toByteArray()) } }
-                b
+                val all = allCities().mapValues { (_, m) -> m.first.backup(m.second.state.value.rows) }
+                withContext(Dispatchers.IO) { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.write(all).toByteArray()) } }
+                all.values
             }.getOrNull()
             cart.say(if (ok == null) "Не удалось сохранить файл. Попробуйте другую папку."
-                else "Копия сохранена. В корзине: ${ok.cart.size}, в избранном: ${ok.drinks.size}, покупок: ${ok.purchases.size}.")
+                else "Копия сохранена, все города. В корзине: ${ok.sumOf { it.cart.size }}, в избранном: ${ok.sumOf { it.drinks.size }}, покупок: ${ok.sumOf { it.purchases.size }}.")
         }
     }
 
@@ -116,14 +119,16 @@ class MainActivity : ComponentActivity() {
                         val out = java.io.ByteArrayOutputStream()
                         val buf = ByteArray(65536)
                         while (true) { val n = s.read(buf); if (n < 0) break; out.write(buf, 0, n); require(out.size() <= Backup.LIMIT) }
-                        Backup.read(out.toString("UTF-8"))
+                        Backup.readAll(out.toString("UTF-8"))
                     }
                 }.getOrNull()
             }
             cart.say(if (b == null) "Это не копия AlkoGo или файл повреждён. Ничего не изменилось."
                 else runCatching {
-                    val (items, bought) = cart.restore(b)
-                    "Добавлено из копии. В корзину: $items, в избранное: ${drinks.restore(b.drinks)}, покупок: $bought. Всё, что уже было, осталось."
+                    val models = allCities()
+                    var items = 0; var bought = 0; var loved = 0
+                    for ((city, x) in b) models.getValue(city).let { (k, d) -> val (i, p) = k.restore(x); items += i; bought += p; loved += d.restore(x.drinks) }
+                    "Добавлено из копии. В корзину: $items, в избранное: $loved, покупок: $bought. Всё, что уже было, осталось."
                 }.getOrDefault("Не удалось восстановить всё из копии. Проверьте, есть ли свободное место, и повторите."))
         }
     }
@@ -148,6 +153,19 @@ class MainActivity : ComponentActivity() {
         else if (settings) openNotifySettings()
     }
 
+    /** У другого города свои корзина, избранное и каталог: начинаем с чистыми моделями. */
+    private fun switchCity(c: City) {
+        drinks.stop()
+        CityPref.save(this, c)
+        viewModelStore.clear()
+        recreate()
+    }
+
+    /** Модели всех городов: открытого и, для копии данных, остальных. */
+    private fun allCities() = City.entries.associateWith { if (it == City.now) cart to drinks else CartViewModel(application, it) to DrinksViewModel(application, it) }
+
+    private companion object { var openFavorites = false }
+
     private fun openNotifySettings() =
         try { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) } catch (_: ActivityNotFoundException) { }
 
@@ -155,7 +173,9 @@ class MainActivity : ComponentActivity() {
     private fun fromNotification(i: Intent) {
         if (!i.getBooleanExtra(PriceWatch.OPEN, false)) return
         i.removeExtra(PriceWatch.OPEN)
+        val city = i.getStringExtra(PriceWatch.CITY)?.let(City::of) ?: City.now
         if (cart.state.value.checkout != null) return // не прерываем оформление заказа
+        if (city != City.now) { openFavorites = true; switchCity(city); return }
         cart.hideHistory(); cart.close(); while (cat.back()) Unit; vm.home()
         favoritesAt.intValue++
     }

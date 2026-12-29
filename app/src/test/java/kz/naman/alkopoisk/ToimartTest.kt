@@ -1,5 +1,6 @@
 package kz.naman.alkopoisk
 
+import kz.naman.alkopoisk.core.City
 import kz.naman.alkopoisk.core.Toimart
 import kz.naman.alkopoisk.core.Search
 import kotlinx.coroutines.runBlocking
@@ -20,7 +21,7 @@ class ToimartTest {
         assertEquals(15169, o.oldPrice)
         assertEquals(0.7, o.volume)
         assertEquals("виски Jameson 0,7 л", o.title)
-        assertTrue(Toimart in Search.stores)
+        assertTrue(Toimart in City.Almaty.stores)
     }
     @Test fun liveShelf() {
         if (System.getenv("TOIMART_CHECK") != "1") return

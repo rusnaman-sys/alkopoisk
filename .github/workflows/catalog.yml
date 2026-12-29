@@ -31,25 +31,22 @@ jobs:
     needs: due
     if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14" }
-      - name: Вчерашние объёмы
-        run: mkdir -p out && curl -sf -o out/volumes.json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/catalog/volumes.json" || rm -f out/volumes.json
-      - name: Вчерашний Магнум
-        run: curl -sf -o out/magnum.json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/catalog/magnum.json" || rm -f out/magnum.json
-      - name: История цен
-        # Нет файла — начинаем историю заново; любая другая ошибка останавливает сборку, чтобы не потерять накопленное
-        run: |
-          C=$(curl -s --retry 4 --retry-all-errors -o out/prices.json -w '%{http_code}' "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/catalog/prices.json" || true)
-          echo "HTTP $C"; if [ "$C" = 404 ]; then rm -f out/prices.json; elif [ "$C" != 200 ]; then exit 1; fi
+      - name: Вчерашний каталог
+        # Из него берём историю цен, объёмы и всё, что сегодня собрать не выйдет. Не скачался — останавливаемся, чтобы не потерять накопленное
+        run: git clone -q --depth 1 -b catalog "https://github.com/$GITHUB_REPOSITORY" out && rm -rf out/.git && ls out
       - name: Магнум
         continue-on-error: true
-        run: pip install -q --break-system-packages playwright && playwright install --with-deps --only-shell chromium >/dev/null && python3 tools/magnum.py out/magnum.json
+        run: |
+          pip install -q --break-system-packages playwright && playwright install --with-deps --only-shell chromium >/dev/null
+          python3 tools/magnum.py out/magnum.json || echo "::warning::Магнум Алматы не собрался"
+          CITY=astana python3 tools/magnum.py out/astana/magnum.json || echo "::warning::Магнум Астаны не собрался"
       - name: Обход магазинов
         env: { JAVA_OPTS: "-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8" }
         run: gradle -q :catalog:installDist && catalog/build/install/catalog/bin/catalog out 600

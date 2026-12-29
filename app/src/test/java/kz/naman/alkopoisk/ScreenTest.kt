@@ -6,6 +6,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import kz.naman.alkopoisk.core.CatalogIndex
 import kz.naman.alkopoisk.core.Category
+import kz.naman.alkopoisk.core.City
 import kz.naman.alkopoisk.core.Offer
 import kz.naman.alkopoisk.core.Product
 import kz.naman.alkopoisk.core.Products
@@ -205,5 +206,15 @@ class ScreenTest {
         rule.runOnIdle { page.value = 1 }
         shot("home_deals")
         rule.onNodeWithText("Только проверенные скидки").performClick(); assertEquals("deals", opened)
+    }
+
+    @Test fun cities() {
+        val now = androidx.compose.runtime.mutableStateOf(City.Almaty)
+        rule.setContent { AppTheme { androidx.compose.material3.Surface { SearchScreen(UiState(), {}, {}, {}, {}, {}, {}, UpdateState(checked = true), city = now.value, onCity = { now.value = it }) } } }
+        rule.onNodeWithText("Алматы", substring = true).performClick()
+        rule.onNodeWithText("5 магазинов").assertIsDisplayed()
+        rule.onNodeWithText("Астана").performClick()
+        rule.waitForIdle(); assertEquals(City.Astana, now.value)
+        shot("city")
     }
 }

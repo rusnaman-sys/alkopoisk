@@ -19,8 +19,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Каталог раз в сутки готовит GitHub (модуль catalog), приложение его скачивает и держит копию на телефоне. */
-class CatalogRepo(private val dir: File) {
-    private val base = "https://raw.githubusercontent.com/rusnaman-sys/alkopoisk/catalog/"
+class CatalogRepo(private val dir: File, city: City = City.now) {
+    constructor(c: android.content.Context, city: City = City.now) : this(File(c.filesDir, city.key("catalog")), city)
+    private val base = "https://raw.githubusercontent.com/rusnaman-sys/alkopoisk/catalog/" + city.folder
 
     /** Каталог, сохранённый на телефоне: его показываем сразу, не дожидаясь сети. */
     suspend fun savedIndex(): CatalogIndex? = withContext(Dispatchers.IO) { runCatching { CatalogJson.index(File(dir, "index.json").readText()) }.getOrNull() }
@@ -92,7 +93,7 @@ data class CatalogState(
 }
 
 class CatalogViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = CatalogRepo(File(app.filesDir, "catalog"))
+    private val repo = CatalogRepo(app)
     private val _state = MutableStateFlow(CatalogState())
     val state = _state.asStateFlow()
     private var listJob: Job? = null

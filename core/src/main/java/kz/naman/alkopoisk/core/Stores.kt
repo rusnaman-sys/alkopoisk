@@ -28,7 +28,7 @@ abstract class Store(val name: String, val home: String) {
     abstract fun searchUrl(q: String, page: Int = 1): String
     abstract fun parse(body: String, url: String): Page
     /** Как получить страницу. По умолчанию обычный запрос. */
-    protected open suspend fun load(url: String): String = Http.get(url)
+    open suspend fun load(url: String): String = Http.get(url)
     open suspend fun refine(offers: List<Offer>): List<Offer> = offers
     /** Выдача дополняется непохожими товарами: страница без подходящих означает, что дальше их нет. */
     protected open val ranked = false
@@ -85,16 +85,16 @@ object Http {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
 
-    suspend fun get(url: String): String = try { once(url) } catch (e: IOException) {
+    suspend fun get(url: String, cookie: String? = null): String = try { once(url, cookie) } catch (e: IOException) {
         if (e is HttpError && e.code < 500 && e.code != 429) throw e // «занят» пройдёт, «не найдено» нет
-        kotlinx.coroutines.delay(1500); once(url) // магазины иногда рвут соединение
+        kotlinx.coroutines.delay(1500); once(url, cookie) // магазины иногда рвут соединение
     }
 
     private class HttpError(val code: Int) : IOException("ошибка $code")
 
-    private suspend fun once(url: String): String = runInterruptible(Dispatchers.IO) {
+    private suspend fun once(url: String, cookie: String?): String = runInterruptible(Dispatchers.IO) {
         val r = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Linux; Android) Alkopoisk/1.0")
-            .header("Accept-Language", "ru").build()
+            .header("Accept-Language", "ru").apply { if (cookie != null) header("Cookie", cookie) }.build()
         client.newCall(r).execute().use {
             if (!it.isSuccessful) throw HttpError(it.code)
             it.body?.string() ?: throw IOException("пустой ответ")
@@ -102,7 +102,8 @@ object Http {
     }
 }
 
-object Xo : Store("XO", "https://newxo.kz") {
+/** У каждого города свой сайт на одной платформе. */
+open class XoStore(home: String) : Store("XO", home) {
     override fun searchUrl(q: String, page: Int) = "$home/search.json?q=${enc(q)}&page_size=100&page=$page"
     override fun humanUrl(q: String) = "$home/search?q=${enc(q)}"
     override fun syrupUrl(page: Int) = "$home/collection/syrups.json?page_size=100&page=$page"
@@ -128,7 +129,12 @@ object Xo : Store("XO", "https://newxo.kz") {
     }
 }
 
-object AlmaWine : Store("AlmaWine", "https://almawine.kz") {
+object Xo : XoStore("https://newxo.kz")
+object XoAstana : XoStore("https://astana.xo.kz")
+
+/** Сайт один на все города: что есть в наличии, зависит от магазина, выбранного в куке [region]. */
+open class AlmaWineStore(private val region: String?) : Store("AlmaWine", "https://almawine.kz") {
+    override suspend fun load(url: String) = Http.get(url, region?.let { "current_region=$it" })
     override fun searchUrl(q: String, page: Int) = "$home/catalog/?q=${enc(q)}&s=" + if (page > 1) "&PAGEN_2=$page" else ""
     override fun parse(body: String, url: String): Page {
         val d = doc(body, url)
@@ -145,6 +151,9 @@ object AlmaWine : Store("AlmaWine", "https://almawine.kz") {
         return Page(offers, "PAGEN_2=" in body)
     }
 }
+
+object AlmaWine : AlmaWineStore(null) // без куки сайт показывает Абылай хана, 123
+object AlmaWineAstana : AlmaWineStore("32300") // Кунаева, 35
 
 object Elitalco : Store("Elitalco", "https://newelitalco.kz") {
     override fun searchUrl(q: String, page: Int) = "$home/ru/search.php?search=${enc(q)}"
@@ -237,31 +246,36 @@ class SatuStore(name: String, home: String, private val group: String) : Store(n
 val CoffeeHub = SatuStore("Coffee Hub", "https://coffeehub.kz", "g8857002-siropy-barinoff")
 val RoyalFarfor = SatuStore("Royal Farfor", "https://royal-farfor.kz", "g8903116-siropy-1883-maison")
 
-/**
- * Магнум продаёт алкоголь через Kaspi. Цены там подгружает сама страница, поэтому читаем их браузером:
- * в приложении это невидимый WebView ([browser]), в ночном каталоге tools/magnum.py.
- */
-object Magnum : Store("Magnum", "https://kaspi.kz") {
-    /** Выполняет kaspi.js на открытой странице Kaspi для адреса списка и отдаёт его ответ. */
-    @Volatile var browser: (suspend (String) -> String)? = null
-    val script: String by lazy { Magnum::class.java.getResource("/kaspi.js")!!.readText() }
-
-    private const val WHERE = ":availableInZones:Magnum_ZONE1"
-    private const val WHO = ":allMerchants:Magnum"
-    private fun api(q: String, text: String, page: Int) = "/yml/product-view/pl/results?page=${page - 1}&q=${enc(q)}&text=${enc(text)}&sort=relevance&ui=d&i=-1&c=750000000"
+/** Магнум на Kaspi: [city] — код города, [zone] — склад, который его обслуживает. */
+open class KaspiStore(private val city: String, zone: String) : Store("Magnum", "https://kaspi.kz") {
+    private val where = ":availableInZones:$zone"
+    private val who = ":allMerchants:Magnum"
+    private fun api(q: String, text: String, page: Int) = "/yml/product-view/pl/results?page=${page - 1}&q=${enc(q)}&text=${enc(text)}&sort=relevance&ui=d&i=-1&c=$city"
 
     override val ranked = true
-    override fun searchUrl(q: String, page: Int) = api("$WHERE:category:Alcohol$WHO", q, page)
-    override fun syrupUrl(page: Int) = api("$WHERE:category:Syrups and toppings$WHO", "", page)
-    override fun humanUrl(q: String) = "$home/shop/search/?text=${enc(q)}&q=${enc(WHERE + WHO)}&c=750000000"
-    override suspend fun load(url: String) = (browser ?: throw IOException("нужен браузер"))(url)
+    override fun searchUrl(q: String, page: Int) = api("$where:category:Alcohol$who", q, page)
+    override fun syrupUrl(page: Int): String? = api("$where:category:Syrups and toppings$who", "", page)
+    override fun humanUrl(q: String) = "$home/shop/search/?text=${enc(q)}&q=${enc(where + who)}&c=$city"
+    override suspend fun load(url: String) = (Magnum.browser ?: throw IOException("нужен браузер"))(url)
 
     override fun parse(body: String, url: String): Page {
         val j = JSONObject(body)
         if (j.has("error")) throw IOException(j.optString("error"))
         val a = j.getJSONArray("items")
-        return Page((0 until a.length()).mapNotNull { offer(a.getJSONObject(it)) }, j.optInt("n") >= 12)
+        return Page((0 until a.length()).mapNotNull { Magnum.offer(a.getJSONObject(it)) }, j.optInt("n") >= 12)
     }
+}
+
+object MagnumAstana : KaspiStore("710000000", "Magnum_ZONE5")
+
+/**
+ * Магнум продаёт алкоголь через Kaspi. Цены там подгружает сама страница, поэтому читаем их браузером:
+ * в приложении это невидимый WebView ([browser]), в ночном каталоге tools/magnum.py.
+ */
+object Magnum : KaspiStore("750000000", "Magnum_ZONE1") {
+    /** Выполняет kaspi.js на открытой странице Kaspi для адреса списка и отдаёт его ответ. */
+    @Volatile var browser: (suspend (String) -> String)? = null
+    val script: String by lazy { Magnum::class.java.getResource("/kaspi.js")!!.readText() }
 
     /** Когда у Магнума товара нет, Kaspi подставляет других продавцов: их цены нам не нужны. */
     fun offer(x: JSONObject): Offer? {
@@ -324,11 +338,7 @@ object Coffeemag : Store("Coffeemag", "https://coffeemag.kz") {
 }
 
 object Search {
-    val stores = listOf(Xo, AlmaWine, Elitalco, LuxAlco, Alcomag, Champagne, Magnum, Toimart)
-
-    /** Сиропы есть не везде, зато есть в кофейных магазинах. */
-    val syrupStores = listOf(Elitalco, Xo, LuxAlco, Coffeemag, RoyalFarfor, CoffeeHub, Magnum)
-    fun storesFor(q: Text.Query): List<Store> = if (q.syrup) syrupStores else stores
+    fun storesFor(q: Text.Query, city: City = City.now): List<Store> = if (q.syrup) city.syrupStores else city.stores
 
     suspend fun all(q: Text.Query, fits: (Offer) -> Boolean = { Text.matches(it.title, q) }, onStore: (Store, Result<List<Offer>>) -> Unit) = coroutineScope {
         storesFor(q).map { s ->

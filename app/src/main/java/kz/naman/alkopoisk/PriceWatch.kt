@@ -12,9 +12,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.*
+import kz.naman.alkopoisk.core.City
 import kz.naman.alkopoisk.core.Watch
 import org.json.JSONObject
-import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
@@ -28,6 +28,7 @@ data class Drop(val title: String, val store: String, val price: Int, val by: In
 object PriceWatch {
     const val CHANNEL = "price_drops"
     const val OPEN = "favorites"
+    const val CITY = "city"
     private const val PREFS = "price_watch"
 
     /** Сверяет избранное со свежими ценами. Новое предложение берём под наблюдение молча. На один напиток — одно сообщение, о самом большом снижении. */
@@ -51,18 +52,18 @@ object PriceWatch {
         return next to drops.sortedByDescending { it.by }
     }
 
-    fun load(c: Context): Map<String, Watch> = runCatching {
-        JSONObject(prefs(c).getString("v1", "{}")!!).let { j -> j.keys().asSequence().associateWith { k -> j.getJSONArray(k).let { Watch(it.getInt(0), it.getInt(1), it.getInt(2)) } } }
+    fun load(c: Context, city: City = City.now): Map<String, Watch> = runCatching {
+        JSONObject(prefs(c, city).getString("v1", "{}")!!).let { j -> j.keys().asSequence().associateWith { k -> j.getJSONArray(k).let { Watch(it.getInt(0), it.getInt(1), it.getInt(2)) } } }
     }.getOrDefault(emptyMap())
 
-    fun save(c: Context, m: Map<String, Watch>, at: String) {
+    fun save(c: Context, m: Map<String, Watch>, at: String, city: City = City.now) {
         val j = JSONObject()
         m.forEach { (u, w) -> j.put(u, org.json.JSONArray(listOf(w.ref, w.upSince, w.upMin))) }
-        prefs(c).edit().putString("v1", j.toString()).putString("at", at).commit()
+        prefs(c, city).edit().putString("v1", j.toString()).putString("at", at).commit()
     }
 
-    fun checked(c: Context): String = prefs(c).getString("at", "")!!
-    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun checked(c: Context, city: City = City.now): String = prefs(c, city).getString("at", "")!!
+    private fun prefs(c: Context, city: City) = c.getSharedPreferences(city.key(PREFS), Context.MODE_PRIVATE)
 
     fun schedule(c: Context) {
         if (!WorkManager.isInitialized()) return // только в тестах: на телефоне его запускает система ещё до приложения
@@ -78,19 +79,20 @@ object PriceWatch {
     fun channel(c: Context) = c.getSystemService(NotificationManager::class.java).createNotificationChannel(
         NotificationChannel(CHANNEL, "Снижение цен в избранном", NotificationManager.IMPORTANCE_DEFAULT))
 
-    fun notify(c: Context, drops: List<Drop>) {
+    fun notify(c: Context, drops: List<Drop>, city: City = City.now) {
         if (drops.isEmpty() || !allowed(c)) return
         channel(c)
-        val tap = PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java).putExtra(OPEN, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        val tap = PendingIntent.getActivity(c, 1 + city.ordinal, Intent(c, MainActivity::class.java).putExtra(OPEN, true).putExtra(CITY, city.id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val one = drops.singleOrNull()
         val lines = drops.take(6).joinToString("\n") { "${it.title}: −${money(it.by)}, ${it.store}" } + if (drops.size > 6) "\nи ещё ${drops.size - 6}" else ""
         val n = NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_price_drop).setColor(0xFF944000.toInt())
+            .apply { if (city != CityPref.load(c)) setSubText(city.title) }
             .setContentTitle(if (one != null) "−${money(one.by)}: ${one.title}" else "Подешевело в избранном: ${drops.size}")
             .setContentText(one?.text ?: lines.lineSequence().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(one?.text ?: lines))
             .setContentIntent(tap).setAutoCancel(true).build()
-        try { NotificationManagerCompat.from(c).notify(1, n) } catch (_: SecurityException) { }
+        try { NotificationManagerCompat.from(c).notify(1 + city.ordinal, n) } catch (_: SecurityException) { }
     }
 }
 
@@ -99,17 +101,21 @@ class PriceWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         val c = applicationContext
         if (LocalTime.now().hour !in 9..21) return Result.success() // ночью не будим, проверим в следующий раз
-        val rows = readDrinks(c.getSharedPreferences("favorite_drinks", 0).getString("v1", "[]") ?: "[]")
         // Без разрешения снижение не «съедаем»: сообщим, когда уведомления включат
-        if (rows.isEmpty() || !PriceWatch.allowed(c)) return Result.success()
-        return try {
-            val repo = CatalogRepo(File(c.filesDir, "catalog"))
+        if (PriceWatch.allowed(c)) City.entries.forEach { check(c, it) }
+        return Result.success()
+    }
+
+    private suspend fun check(c: Context, city: City) {
+        val rows = readDrinks(c.getSharedPreferences(city.key("favorite_drinks"), 0).getString("v1", "[]") ?: "[]")
+        if (rows.isEmpty()) return
+        try {
+            val repo = CatalogRepo(c, city)
             val at = repo.freshIndex().at
-            if (at == PriceWatch.checked(c)) return Result.success()
-            val (next, drops) = PriceWatch.compare(rows, repo.latest(at), PriceWatch.load(c), LocalDate.now().toEpochDay().toInt())
-            PriceWatch.save(c, next, at)
-            PriceWatch.notify(c, drops)
-            Result.success()
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { Result.success() } // нет связи: через четыре часа повторим
+            if (at == PriceWatch.checked(c, city)) return
+            val (next, drops) = PriceWatch.compare(rows, repo.latest(at), PriceWatch.load(c, city), LocalDate.now().toEpochDay().toInt())
+            PriceWatch.save(c, next, at, city)
+            PriceWatch.notify(c, drops, city)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { } // нет связи: через четыре часа повторим
     }
 }

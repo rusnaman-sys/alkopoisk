@@ -108,7 +108,7 @@ class CoreTest {
     }
 
     @Test fun checkout() {
-        for (s in (Search.stores + Search.syrupStores).toSet()) {
+        for (s in (City.Almaty.stores + City.Almaty.syrupStores).toSet()) {
             if (s == Magnum || s == Toimart) assertNull(s.name, Checkout.of(s.name))
             else assertNotNull(s.name, Checkout.of(s.name))
         }
@@ -143,7 +143,7 @@ class CoreTest {
     }
     @Test fun liveSyrups() = runBlocking {
         Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
-        val g = Products.group(Search.syrupStores.flatMap { st -> runCatching { st.syrups() }.onFailure { println("${st.name}: $it") }.getOrDefault(emptyList()) }).sortedByDescending { it.stores }
+        val g = Products.group(City.Almaty.syrupStores.flatMap { st -> runCatching { st.syrups() }.onFailure { println("${st.name}: $it") }.getOrDefault(emptyList()) }).sortedByDescending { it.stores }
         println("СИРОПЫ ${g.size}: " + g.joinToString("; ") { "${it.name} [${it.offers.joinToString { o -> (Syrup.brand(o.title) ?: "?" + o.title) }}]" })
         Assert.assertTrue(g.size > 60)
     }

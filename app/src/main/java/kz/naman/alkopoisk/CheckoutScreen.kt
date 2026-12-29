@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kz.naman.alkopoisk.core.City
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,11 +32,12 @@ import org.json.JSONTokener
 import kotlin.coroutines.resume
 
 /** Как оформить заказ в магазине: [home] — откуда собирать корзину, [cart] — её страница; null — корзина открывается кнопкой. */
-data class Checkout(val home: String, val cart: String?) {
+data class Checkout(val home: String, val cart: String?, val cookie: String? = null) {
     companion object {
         private val all = mapOf(
             "XO" to Checkout("https://newxo.kz/", "https://newxo.kz/cart_items"),
-            "AlmaWine" to Checkout("https://almawine.kz/", "https://almawine.kz/basket/"),
+            // Магазин выбран кукой; ставим явно, иначе после другого города останется чужой
+            "AlmaWine" to Checkout("https://almawine.kz/", "https://almawine.kz/basket/", "current_region=51; path=/"),
             "Elitalco" to Checkout("https://newelitalco.kz/", "https://newelitalco.kz/ru/basket.php"),
             "Lux Alco" to Checkout("https://luxalcomarket.kz/", "https://luxalcomarket.kz/cart"),
             "Alcomag" to Checkout("https://alcomag.kz/", "https://alcomag.kz/basket"),
@@ -44,7 +46,11 @@ data class Checkout(val home: String, val cart: String?) {
             "Coffee Hub" to Checkout("https://coffeehub.kz/", null),
             "Royal Farfor" to Checkout("https://royal-farfor.kz/", null),
         )
-        fun of(store: String): Checkout? = all[store]
+        private val astana = mapOf(
+            "XO" to Checkout("https://astana.xo.kz/", "https://astana.xo.kz/cart_items"),
+            "AlmaWine" to Checkout("https://almawine.kz/", "https://almawine.kz/basket/", "current_region=32300; path=/"),
+        )
+        fun of(store: String, city: City = City.now): Checkout? = (if (city == City.Astana) astana else all)[store]
 
         fun items(l: List<CartItem>): String = JSONArray(l.map { JSONObject().put("url", it.url).put("qty", it.qty) }).toString()
     }
@@ -126,6 +132,7 @@ fun CheckoutScreen(store: String, items: List<CartItem>, onClose: (Boolean, Set<
 
     LaunchedEffect(attempt) {
         busy = true; note = null; failed = false
+        target.cookie?.let { CookieManager.getInstance().setCookie(target.home, it) }
         web.loadUrl(target.home)
         val script = ctx.assets.open("cart.js").bufferedReader().readText()
         val res = if (!web.ready(target.home) || failed) null else {
