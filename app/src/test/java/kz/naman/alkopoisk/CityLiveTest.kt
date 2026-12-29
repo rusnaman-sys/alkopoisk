@@ -63,4 +63,17 @@ class CityLiveTest {
         rule.onNodeWithText("Список · 1").performClick(); await("Итого, 1 шт."); shot("live_cart")
         rule.onNodeWithText("Оформить в", true).assertExists()
     }
+
+    /** Каждый новый город открывается: каталог на месте, поиск спрашивает его магазины. */
+    @Test fun newCities() {
+        Assume.assumeTrue(System.getProperty("live").orEmpty().isNotBlank())
+        var from = "Алматы"
+        for ((city, drink) in listOf(City.Karaganda to "джемесон", City.Oskemen to "джемесон", City.Atyrau to "вино", City.Shymkent to "вино")) {
+            await("Каталог"); move(from, city.title); from = city.title
+            rule.waitUntil(60_000) { Thread.sleep(200); ShadowLooper.idleMainLooper(); rule.onAllNodesWithText("Обновлён", true).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).performTextInput(drink); rule.onNodeWithContentDescription("Найти лучшую цену").performClick()
+            rule.waitUntil(90_000) { Thread.sleep(200); ShadowLooper.idleMainLooper(); rule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().isEmpty() }
+            shot("live_${city.id}"); back()
+        }
+    }
 }
