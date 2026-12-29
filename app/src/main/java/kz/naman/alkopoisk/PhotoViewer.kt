@@ -30,7 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kz.naman.alkopoisk.core.About
 import kz.naman.alkopoisk.core.Abouts
-import kz.naman.alkopoisk.core.Magnum
+import kz.naman.alkopoisk.core.KaspiStore
 import kz.naman.alkopoisk.core.Offer
 
 /** То же фото в большом размере: у каждого магазина своё правило, как из миниатюры получить оригинал. */
@@ -43,7 +43,7 @@ fun bigPhoto(url: String): String = when {
     else -> url
 }
 
-fun siteLabel(store: String) = if (store == Magnum.name) "Открыть в Kaspi" else "Открыть на сайте $store"
+fun siteLabel(store: String) = if (KaspiStore.sells(store)) "Открыть в Kaspi" else "Открыть на сайте $store"
 
 /**
  * Фото крупно, под ним описание. [offers] — этот напиток в магазинах, первым тот, что открыли.

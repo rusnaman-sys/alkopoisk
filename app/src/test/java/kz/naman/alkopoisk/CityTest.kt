@@ -74,4 +74,21 @@ class CityTest {
         assertEquals(listOf(.75, .75), l.map { it.volume }); assertEquals(7500, l[0].price); assertNull(l[0].oldPrice); assertEquals("https://cantina.kz/upload/a.jpg", l[0].image)
         assertEquals("wine", Cantina.section(l[1].title)); assertNull(Cantina.section("Вода минеральная Набеглави 0,5л")); assertEquals("sparkling", Cantina.section("Вино белое игристое сухое Myscat"))
     }
+
+    /** Каждый город собран целиком: магазины не повторяются, копия Android знает его файлы. */
+    @Test fun everyCityIsComplete() {
+        val xml = java.io.File("src/main/res/xml/backup_old.xml").readText()
+        for (c in City.entries) {
+            assertTrue(c.title, c.stores.isNotEmpty() && c.syrupStores.isNotEmpty()); assertEquals(c.stores.size, c.stores.map { it.name }.toSet().size)
+            assertTrue(c.title, c.key("cart") + ".json" in xml && c.key("favorite_drinks") + ".xml" in xml)
+            c.stores.filterIsInstance<KaspiStore>().forEach { assertTrue(it.file.endsWith(".json")) }
+        }
+    }
+
+    @Test fun produktoffAndDorbaCards() {
+        fun x(n: Int) = """<div data-offer="{Amount: $n, RoundedPrice: 24200, OfferId: 1}"><a class="products-view-name-link" href="https://produktoff.kz/products/a$n">Виски Bell*s Spiced 0.7</a></div>"""
+        val p = Produktoff.parse(x(0) + x(3), Produktoff.home).offers.single(); assertEquals("Виски Bell's Spiced 0.7", p.title); assertEquals(24200, p.price); assertEquals(.7, p.volume)
+        val d = IDorba.parse("""<div class="catalog-block__item"><meta itemprop="name" content="Lambrusco Rose Di Bacco Rosato 0,75"><link itemprop="url" href="/catalog/a/"><meta itemprop="price" content="3800"></div>""", IDorba.home).offers.single()
+        assertEquals("https://i-dorba.kz/catalog/a/", d.url); assertEquals(3800, d.price); assertEquals("sparkling", IDorba.section(d.title))
+    }
 }

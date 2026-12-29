@@ -20,7 +20,7 @@ object Abouts {
     private val cache = ConcurrentHashMap<String, About>()
 
     /** У кого описания подробнее, к тому идём раньше. */
-    private val order = listOf("XO", "Elitalco", "Champagne", "AlmaWine", "Alcomag", "Lux Alco", "Magnum", "Coffeemag", "Coffee Hub", "Royal Farfor")
+    private val order = listOf("XO", "Elitalco", "Champagne", "AlmaWine", "Alcomag", "Lux Alco", "Magnum", "Ruby Market", "Coffeemag", "Coffee Hub", "Royal Farfor")
 
     /** Тот же напиток в других магазинах. Сиропы разных марок друг друга не описывают. */
     fun similar(o: Offer, all: List<Offer>): List<Offer> {
@@ -53,7 +53,7 @@ object Abouts {
             LuxAlco.name -> d.select(".detailBrand").map { it.select("span").text() to it.ownText() } to d.select(".detailDescr")
             Alcomag.name -> d.select(".product-column-info > div").map { it.ownText() to it.select("span").text() } to d.select(".description-text")
             Champagne.name -> pairs(".list-description li", ".name", ".value") to d.select(".description-block")
-            Magnum.name -> pairs(".specifications-list__specs", "dt", "dd") to d.select(".container.description")
+            KaspiStore.MAGNUM, KaspiStore.RUBY, KaspiStore.AGIP -> pairs(".specifications-list__specs", "dt", "dd") to d.select(".container.description")
             Coffeemag.name -> pairs(".cm-attributes > div", "dt", "dd") to d.select("[itemprop=description]")
             else -> pairs("[data-qaid=attribute_item]", "[data-qaid=attribute_name]", "[data-qaid=attribute_value]") to d.select("[data-qaid=description-content] [class^=UserContent]")
         }

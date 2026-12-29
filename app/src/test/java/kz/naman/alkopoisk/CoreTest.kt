@@ -109,7 +109,7 @@ class CoreTest {
 
     @Test fun checkout() {
         for (s in (City.Almaty.stores + City.Almaty.syrupStores).toSet()) {
-            if (s == Magnum || s == Toimart) assertNull(s.name, Checkout.of(s.name))
+            if (s is KaspiStore || s == Toimart) assertNull(s.name, Checkout.of(s.name))
             else assertNotNull(s.name, Checkout.of(s.name))
         }
         val l = Cart.change(Cart.add(emptyList(), x("A", "Виски Jameson 0,7 л", 100), emptyList()), "A/Виски Jameson 0,7 л", 2)
@@ -160,5 +160,14 @@ class CoreTest {
             println("объём $v; без объёма: ${all.filter { it.volume == null }.map { it.store + ":" + it.title }.take(6)}; без фото: ${all.count { it.image.isNullOrBlank() }}")
             all.filter { it.volume == v }.sortedBy { it.price }.take(12).forEach { println("  ${it.price} (${it.oldPrice}) ${it.store} | ${it.title} | ${it.url}") }
         }
+    }
+
+    /** Одна карточка Kaspi у двух продавцов: предложения разные, а напиток один. */
+    @Test fun twoKaspiSellers() {
+        fun x(m: String, p: Int) = """{"n":1,"items":[{"t":"Вино сухое красное PICCINI Chianti 12.5%, 750 мл","p":$p,"u":"/p/x-1/?c=511010000","m":"$m"}]}"""
+        val a = MagnumShymkent.parse(x("Magnum", 5195), "").offers.single(); val b = RubyShymkent.parse(x("30345280", 4596), "").offers.single()
+        assertEquals("Ruby Market", b.store); assertNotEquals(a.url, b.url); assertTrue(RubyShymkent.parse(x("Magnum", 1), "").offers.isEmpty())
+        assertEquals(2, Products.group(listOf(a, b)).single().stores)
+        assertTrue("Magnum_ZONE6" in MagnumShymkent.humanUrl("вино")); assertFalse("ZONE" in MagnumKaraganda.humanUrl("вино")); assertTrue("c=351010000" in RubyKaraganda.searchUrl("вино"))
     }
 }

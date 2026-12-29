@@ -64,15 +64,19 @@ private val xoAstana = mapOf(
     "tequila" to "tequila mezcal", "liqueur" to "liqueur infusions absinthe", "vermouth" to "vermouth", "brandy" to "brandy armagnac kalvados chacha", SYRUP to "syrups",
 )
 
+/** Небольшие магазины города: берём витрину целиком, раздел узнаём по названию. */
+private fun shelves(city: City): suspend (Section) -> List<Offer> =
+    { s -> city.stores.filterIsInstance<ShelfStore>().flatMap { st -> try { st.all() } catch (e: Exception) { System.err.println("${st.name}: $e"); emptyList() }.filter { st.section(it.title) == s.id } } }
+
 private fun astana(): List<suspend (Section) -> List<Offer>> = listOf(
     { s -> xoAstana[s.id].orEmpty().list().flatMap { c -> pages(XoAstana, 40) { "${XoAstana.home}/collection/$c.json?page_size=100&page=$it" } } },
     { s -> s.alma.flatMap { c -> pages(AlmaWineAstana, 80) { "${AlmaWineAstana.home}/catalog/$c/" + if (it > 1) "?PAGEN_1=$it" else "" } } },
-    { s -> listOf(Cantina, Kingfisher).flatMap { st -> try { st.all() } catch (e: Exception) { System.err.println("${st.name}: $e"); emptyList() }.filter { st.section(it.title) == s.id } } },
+    shelves(City.Astana),
 )
 
 /** Alcomag в обход не входит: его robots.txt закрывает страницы с параметрами. Его цены приложение спрашивает вживую. */
 private suspend fun crawl(city: City): Map<String, List<Offer>> = coroutineScope {
-    val jobs = if (city == City.Astana) astana() else listOf<suspend (Section) -> List<Offer>>(
+    val jobs = if (city == City.Astana) astana() else if (city != City.Almaty) listOf(shelves(city)) else listOf<suspend (Section) -> List<Offer>>(
         { s -> s.xo.flatMap { c -> pages(Xo, 40) { "${Xo.home}/collection/$c.json?page_size=100&page=$it" } } },
         { s -> s.alma.flatMap { c -> pages(AlmaWine, 80) { "${AlmaWine.home}/catalog/$c/" + if (it > 1) "?PAGEN_1=$it" else "" } } },
         { s -> s.elit.flatMap { c -> pages(Elitalco, 90) { "${Elitalco.home}/ru/catalog/$c/" + if (it > 1) "?page=$it" else "" } } },
@@ -84,12 +88,12 @@ private suspend fun crawl(city: City): Map<String, List<Offer>> = coroutineScope
     sections.associate { s -> s.id to parts.flatMap { it[s.id]!! }.distinctBy { it.url } }
 }
 
-/** Магнум собирает tools/magnum.py раньше этой программы; старше трёх дней не берём, лучше без цены, чем с неверной. */
-private fun magnum(f: File): Map<String, List<Offer>> {
-    if (!f.exists()) return emptyMap()
-    val j = JSONObject(f.readText())
-    if (java.time.Duration.between(Instant.parse(j.getString("at")), Instant.now()).toDays() >= 3) { System.err.println("Magnum: данные устарели"); return emptyMap() }
-    return sections.associate { s -> s.id to (j.optJSONArray(s.id) ?: JSONArray()).mapNotNull { Magnum.offer(it as JSONObject) }.filter { s.id != SYRUP || Syrup.isSyrup(it.title) } }
+/** Списки Kaspi (Магнум, Ruby Market) собирает tools/kaspi.py раньше этой программы; старше трёх дней не берём, лучше без цены, чем с неверной. */
+private fun kaspi(store: KaspiStore, f: File): Pair<Map<String, List<Offer>>, Instant>? {
+    if (!f.exists()) return null
+    val j = JSONObject(f.readText()); val at = Instant.parse(j.getString("at"))
+    if (java.time.Duration.between(at, Instant.now()).toDays() >= 3) { System.err.println("${store.name}: данные устарели"); return null }
+    return sections.associate { s -> s.id to (j.optJSONArray(s.id) ?: JSONArray()).mapNotNull { store.offer(it as JSONObject) }.filter { s.id != SYRUP || Syrup.isSyrup(it.title) } } to at
 }
 
 /** Объёмы Champagne есть только на карточках. Известные помним, новых за раз берём не больше [budget]. */
@@ -116,17 +120,19 @@ private suspend fun build(city: City, out: File, min: Int, budget: Int = 0, raw:
     val seen = HashMap<String, Instant>()
     if (marks.exists()) JSONObject(marks.readText()).let { j -> j.keys().forEach { seen[it] = Instant.parse(j.getString(it)) } }
     val offline = System.getenv("OFFLINE") != null
-    val found: Map<String, List<Offer>> = if (offline) old.mapValues { (_, l) -> l.filter { it.store != Magnum.name && it.store != Toimart.name } }
+    val found: Map<String, List<Offer>> = if (offline) old.mapValues { (_, l) -> l.filter { !KaspiStore.sells(it.store) && it.store != Toimart.name } }
     else if (raw?.exists() == true) JSONObject(raw.readText()).let { j -> sections.associate { s -> s.id to j.getJSONArray(s.id).map { CatalogJson.offer(it as JSONObject) } } }
     else crawl(city).also { m -> raw?.writeText(JSONObject().apply { m.forEach { (k, v) -> put(k, JSONArray(v.map { CatalogJson.offer(it) })) } }.toString()) }
-    val mag = magnum(File(out, "magnum.json"))
+    val lists = city.stores.filterIsInstance<KaspiStore>().mapNotNull { st -> kaspi(st, File(out, st.file))?.let { st.name to it } }.toMap()
+    // Список прошлых дней показываем, но за сегодняшние цены не выдаём
+    val aged = lists.filterValues { (_, at) -> java.time.Duration.between(at, Instant.now()).toHours() >= 30 }.keys
     val tm = if (city != City.Almaty) emptyMap() else if (offline) old.mapValues { (_, l) -> l.filter { it.store == Toimart.name } } else try { Toimart.catalog() } catch (e: java.io.IOException) {
         System.err.println("TOIMART: $e")
         emptyMap()
     }
-    val fresh = found.mapValues { (k, v) -> v + mag[k].orEmpty() + tm[k].orEmpty() }
+    val fresh = found.mapValues { (k, v) -> v + lists.values.flatMap { it.first[k].orEmpty() } + tm[k].orEmpty() }
     val now = Instant.now()
-    val kept = keep(old, fresh, seen, now) - Magnum.name // у Магнума своя отметка времени
+    val kept = keep(old, fresh, seen, now).filterNot(KaspiStore::sells).toSet() // у Kaspi своя отметка времени
     kept.forEach { System.err.println("$it: сегодня почти пусто, оставляем цены от ${seen[it] ?: "прошлого раза"}") }
     fresh.values.flatten().map { it.store }.toSet().minus(kept).forEach { seen[it] = now }
     kept.forEach { seen.putIfAbsent(it, now) }
@@ -135,7 +141,7 @@ private suspend fun build(city: City, out: File, min: Int, budget: Int = 0, raw:
     val stores = all.values.flatten().groupingBy { it.store }.eachCount()
     println("${city.title}: всего $total, $stores")
     // Полупустой каталог не публикуем: пусть останется вчерашний. Проверяем до первой записи в папку
-    check(total > min && stores.size >= 3) { "Каталог неполный (${city.title}): $total предложений, магазины $stores" }
+    check(total > min && stores.size >= if (city == City.Almaty || city == City.Astana) 3 else 1) { "Каталог неполный (${city.title}): $total предложений, магазины $stores" }
     // Повреждённую историю не заменяем пустой: программа упадёт, и останется вчерашний каталог
     val day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Almaty")).toEpochDay().toInt()
     val priceFile = File(out, "prices.json")
@@ -143,7 +149,7 @@ private suspend fun build(city: City, out: File, min: Int, budget: Int = 0, raw:
     if (budget > 0) { volumes(all, known, budget); volFile.writeText(JSONObject(known as Map<*, *>).toString()) }
 
     // Старые цены не выдаём за сегодняшние: ни в историю, ни в уведомления, ни в акции
-    val latest = all.values.flatten().filter { it.store !in kept }.associate { it.url to it.price }
+    val latest = all.values.flatten().filter { it.store !in kept && it.store !in aged }.associate { it.url to it.price }
     latest.forEach { (u, p) -> history.record(u, p, day) }
     val grouped = LinkedHashMap<String, List<Product>>()
     val index = JSONArray()
@@ -156,7 +162,7 @@ private suspend fun build(city: City, out: File, min: Int, budget: Int = 0, raw:
         File(out, "${s.id}.json").writeText(CatalogJson.products(products))
         if (products.isNotEmpty() || city == City.Almaty) index.put(JSONObject().put("id", s.id).put("t", s.title).put("n", products.size).put("i", products.firstOrNull { it.image != null }?.image))
     }
-    val deals = Deals.find(grouped, history, day).filter { it.offer.store !in kept }
+    val deals = Deals.find(grouped, history, day).filter { it.offer.store !in kept && it.offer.store !in aged }
     println("Акции: магазины объявили ${all.values.flatten().count { it.oldPrice != null }}, проверку прошли ${deals.size}: ${deals.groupingBy { it.proof }.eachCount()}")
     File(out, "deals.json").writeText(Deals.save(deals))
     File(out, "latest.json").writeText(JSONObject(latest as Map<*, *>).toString())
@@ -173,5 +179,5 @@ fun main(a: Array<String>) = runBlocking {
     if (only == null || only == City.Almaty.id) build(City.Almaty, out, 2000, a.getOrNull(1)?.toInt() ?: 400, a.getOrNull(2)?.let(::File))
     // Сбой в другом городе не должен оставить Алматы без свежих цен: в папке города остаётся вчерашнее
     for (c in City.entries - City.Almaty) if (only == null || only == c.id)
-        try { build(c, File(out, c.id), 800) } catch (e: Exception) { System.err.println("${c.title}: $e"); if (only != null) throw e }
+        try { build(c, File(out, c.id), when (c) { City.Astana -> 800; City.Atyrau -> 40; else -> 300 }) } catch (e: Exception) { System.err.println("${c.title}: $e"); if (only != null) throw e }
 }

@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kz.naman.alkopoisk.core.Magnum
+import kz.naman.alkopoisk.core.KaspiStore
 import kz.naman.alkopoisk.core.Offer
 
 /** Что строка предложения знает о корзине. */
@@ -108,15 +108,15 @@ fun CartScreen(
                         Text("Цены Instashop на Кунаева могут отличаться от цен в магазине. Доставка не включена.", color = muted, fontSize = 13.sp)
                         l.forEach { i -> TextButton({ open(i.url) }) { Text("Открыть в Instashop · " + i.product.name) } }
                     }
-                    if (store == Magnum.name) {
-                        Text("Магнум продаёт через Kaspi. Открой каждый напиток и добавь в корзину там.", Modifier.padding(top = 10.dp), color = muted, fontSize = 13.sp)
+                    if (KaspiStore.sells(store)) {
+                        Text("$store продаёт через Kaspi. Открой каждый напиток и добавь в корзину там.", Modifier.padding(top = 10.dp), color = muted, fontSize = 13.sp)
                         l.forEach { i ->
                             Button({ open(i.url) }, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
                                 Text(if (l.size == 1) "Открыть в Kaspi" else "Kaspi: ${i.product.name}, ${i.qty} шт.", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-                    if (store == kz.naman.alkopoisk.core.Cantina.name || store == kz.naman.alkopoisk.core.Kingfisher.name) {
+                    if (Checkout.of(store) == null && !KaspiStore.sells(store) && store != kz.naman.alkopoisk.core.Toimart.name) {
                         Text("Здесь корзину заранее собрать нельзя. Открой напиток и добавь его на сайте.", Modifier.padding(top = 10.dp), color = muted, fontSize = 13.sp)
                         l.forEach { i -> TextButton({ open(i.url) }) { Text("Открыть: ${i.product.name}, ${i.qty} шт.", maxLines = 1, overflow = TextOverflow.Ellipsis) } }
                     }

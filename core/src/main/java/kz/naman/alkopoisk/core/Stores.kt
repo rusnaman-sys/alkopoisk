@@ -7,6 +7,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import kz.naman.alkopoisk.core.KaspiStore.Companion.MAGNUM
+import kz.naman.alkopoisk.core.KaspiStore.Companion.RUBY
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -246,11 +248,14 @@ class SatuStore(name: String, home: String, private val group: String) : Store(n
 val CoffeeHub = SatuStore("Coffee Hub", "https://coffeehub.kz", "g8857002-siropy-barinoff")
 val RoyalFarfor = SatuStore("Royal Farfor", "https://royal-farfor.kz", "g8903116-siropy-1883-maison")
 
-/** Магнум на Kaspi: [city] — код города, [zone] — склад, который его обслуживает. */
-open class KaspiStore(private val city: String, zone: String) : Store("Magnum", "https://kaspi.kz") {
-    private val where = ":availableInZones:$zone"
-    private val who = ":allMerchants:Magnum"
+/** Продавец на Kaspi: [city] — код города, [seller] — его код, [zone] — склад Магнума, без которого в части городов товары не видны. */
+open class KaspiStore(name: String, private val seller: String, private val city: String, zone: String? = null) : Store(name, "https://kaspi.kz") {
+    private val where = zone?.let { ":availableInZones:$it" }.orEmpty()
+    private val who = ":allMerchants:$seller"
     private fun api(q: String, text: String, page: Int) = "/yml/product-view/pl/results?page=${page - 1}&q=${enc(q)}&text=${enc(text)}&sort=relevance&ui=d&i=-1&c=$city"
+
+    /** Файл со списком этого продавца в папке города, его пишет tools/kaspi.py. */
+    val file get() = files.getValue(name)
 
     override val ranked = true
     override fun searchUrl(q: String, page: Int) = api("$where:category:Alcohol$who", q, page)
@@ -262,28 +267,47 @@ open class KaspiStore(private val city: String, zone: String) : Store("Magnum", 
         val j = JSONObject(body)
         if (j.has("error")) throw IOException(j.optString("error"))
         val a = j.getJSONArray("items")
-        return Page((0 until a.length()).mapNotNull { Magnum.offer(a.getJSONObject(it)) }, j.optInt("n") >= 12)
+        return Page((0 until a.length()).mapNotNull { offer(a.getJSONObject(it)) }, j.optInt("n") >= 12)
+    }
+
+    /** Когда у продавца товара нет, Kaspi подставляет других: их цены под его именем не показываем. */
+    fun offer(x: JSONObject): Offer? {
+        if (!x.optString("m").equals(seller, true) || x.optInt("s", 1) <= 0) return null
+        val price = x.optDouble("p").takeIf { it > 0 }?.toInt() ?: return null
+        val t = Magnum.tidy(clean(x.getString("t")))
+        return Offer(name, t, price, x.optDouble("o").takeIf { it > price }?.toInt(), Text.volume(t), "$home/shop${x.getString("u")}&m=$seller", x.optString("i").takeIf { it.startsWith("http") })
+    }
+
+    companion object {
+        const val MAGNUM = "Magnum"
+        const val RUBY = "Ruby Market"
+        const val AGIP = "Аджип"
+        /** Через Kaspi корзину за человека не собираем: открываем товар с выбранным продавцом. */
+        fun sells(store: String) = store in files
+        private val files = mapOf(MAGNUM to "magnum.json", RUBY to "ruby.json", AGIP to "agip.json")
     }
 }
 
-object MagnumAstana : KaspiStore("710000000", "Magnum_ZONE5")
+object MagnumAstana : KaspiStore(MAGNUM, "Magnum", "710000000", "Magnum_ZONE5")
+object MagnumShymkent : KaspiStore(MAGNUM, "Magnum", "511010000", "Magnum_ZONE6")
+object MagnumKaraganda : KaspiStore(MAGNUM, "Magnum", "351010000")
+object MagnumAtyrau : KaspiStore(MAGNUM, "Magnum", "231010000")
+object MagnumOskemen : KaspiStore(MAGNUM, "Magnum", "631010000")
+object AgipAtyrau : KaspiStore(KaspiStore.AGIP, "12635009", "231010000")
+
+private const val RUBY_ID = "30345280"
+object Ruby : KaspiStore(RUBY, RUBY_ID, "750000000")
+object RubyShymkent : KaspiStore(RUBY, RUBY_ID, "511010000")
+object RubyKaraganda : KaspiStore(RUBY, RUBY_ID, "351010000")
 
 /**
  * Магнум продаёт алкоголь через Kaspi. Цены там подгружает сама страница, поэтому читаем их браузером:
- * в приложении это невидимый WebView ([browser]), в ночном каталоге tools/magnum.py.
+ * в приложении это невидимый WebView ([browser]), в ночном каталоге tools/kaspi.py.
  */
-object Magnum : KaspiStore("750000000", "Magnum_ZONE1") {
+object Magnum : KaspiStore(MAGNUM, "Magnum", "750000000", "Magnum_ZONE1") {
     /** Выполняет kaspi.js на открытой странице Kaspi для адреса списка и отдаёт его ответ. */
     @Volatile var browser: (suspend (String) -> String)? = null
     val script: String by lazy { Magnum::class.java.getResource("/kaspi.js")!!.readText() }
-
-    /** Когда у Магнума товара нет, Kaspi подставляет других продавцов: их цены нам не нужны. */
-    fun offer(x: JSONObject): Offer? {
-        if (!x.optString("m").equals(name, true) || x.optInt("s", 1) <= 0) return null
-        val price = x.optDouble("p").takeIf { it > 0 }?.toInt() ?: return null
-        val t = tidy(clean(x.getString("t")))
-        return Offer(name, t, price, x.optDouble("o").takeIf { it > price }?.toInt(), Text.volume(t), "$home/shop${x.getString("u")}&m=Magnum", x.optString("i").takeIf { it.startsWith("http") })
-    }
 
     private fun re(s: String) = Regex(s, RegexOption.IGNORE_CASE)
     private val strong = re("^(?:виски|ром|джин|текила|коньяк|бренди|ликер|вермут|абсент)")
