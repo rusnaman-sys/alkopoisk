@@ -45,12 +45,17 @@ class MainActivity : ComponentActivity() {
         CityPref.load(this) // до первого обращения к моделям: они читают данные этого города
         val t = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(SystemBarStyle.light(t, t), SystemBarStyle.light(t, t))
+        val adult = mutableStateOf(AgeGate.passed(this))
         val intro = mutableStateOf(claimIntro(this))
         PriceWatch.channel(this)
         PriceWatch.schedule(this)
         if (savedInstanceState == null) fromNotification(intent)
         if (openFavorites) { openFavorites = false; favoritesAt.intValue++ }
         setContent {
+            if (!adult.value) {
+                AppTheme { AgeScreen({ AgeGate.pass(this); adult.value = true }, { open(PRIVACY) }) }
+                return@setContent
+            }
             if (intro.value) {
                 AppTheme { IntroPlayer { intro.value = false } }
                 return@setContent
@@ -182,7 +187,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); fromNotification(intent) }
 
-    override fun onStart() { super.onStart(); notify.value = PriceWatch.allowed(this); if (!BuildConfig.DEBUG) vm.checkUpdate(); cat.loadIndex() }
+    override fun onStart() { super.onStart(); notify.value = PriceWatch.allowed(this); if (!BuildConfig.DEBUG && Updater.on) vm.checkUpdate(); cat.loadIndex() }
 
     private fun share(text: String) =
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))

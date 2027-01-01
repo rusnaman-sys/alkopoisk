@@ -10,7 +10,8 @@ data class Release(val version: String, val code: Int, val url: String)
  * права ставить другие приложения у нас нет намеренно, из-за него Play Защита считает программу опасной.
  */
 object Updater {
-    private const val API = "https://api.github.com/repos/rusnaman-sys/alkopoisk/releases/latest"
+    /** В сборке для Google Play адрес пустой: там приложение обновляет только сам магазин, иначе его снимут. */
+    val on get() = BuildConfig.UPDATES.isNotEmpty()
 
     /** Последний релиз; его тег — v1.0.N, где N — versionCode. */
     fun parse(json: String): Release? {
@@ -25,5 +26,5 @@ object Updater {
     }
 
     /** Новая версия или null, если стоит свежая. Нет связи — исключение. */
-    suspend fun check(): Release? = parse(Http.get(API))?.takeIf { it.code > BuildConfig.VERSION_CODE }
+    suspend fun check(): Release? = parse(Http.get(BuildConfig.UPDATES))?.takeIf { it.code > BuildConfig.VERSION_CODE }
 }

@@ -184,6 +184,7 @@ fun SearchScreen(
                     }
                 }
                 item { if (BuildConfig.DEBUG) Text("AlkoGo · тестовая версия", Modifier.padding(16.dp), color = Muted) else VersionLine(update, onCheck) }
+                item { TextButton({ open(PRIVACY) }, contentPadding = PaddingValues(0.dp)) { Text("21+ · Политика конфиденциальности", fontSize = 14.sp) } }
             }
             Row(Modifier.padding(8.dp).fillMaxWidth().background(Color(0xFF2C1B14), RoundedCornerShape(36.dp)).padding(5.dp)) {
                 val count = cart.counts.values.sum()

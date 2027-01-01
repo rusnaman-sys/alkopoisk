@@ -43,5 +43,5 @@ fun VersionLine(u: UpdateState, onCheck: () -> Unit) = Row(Modifier.padding(top 
             else -> ""
         }, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
     )
-    TextButton(onCheck, enabled = !u.checking) { Text(if (u.checking) "Проверяю…" else "Проверить обновление") }
+    if (Updater.on) TextButton(onCheck, enabled = !u.checking) { Text(if (u.checking) "Проверяю…" else "Проверить обновление") }
 }

@@ -5,13 +5,14 @@ plugins {
 }
 android {
     namespace = "kz.naman.alkopoisk"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "kz.naman.alkopoisk"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0) + 1
         versionName = "1.0.$versionCode"
+        buildConfigField("String", "UPDATES", "\"https://api.github.com/repos/rusnaman-sys/alkopoisk/releases/latest\"")
     }
     signingConfigs {
         // Одноразовый открытый ключ для тестовых сборок (пакет .test). Основной ключ, release.jks, здесь не используется
@@ -30,6 +31,13 @@ android {
             signingConfig = signingConfigs.getByName("test")
             // Библиотеки ML Kit весят больше всего остального: телефонам хватает ARM, x86 нужен только эмулятору (сборка debug)
             ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        }
+        // Для Google Play: основной пакет и никаких обновлений мимо магазина. Собирать bundlePlay
+        create("play") {
+            initWith(getByName("release"))
+            applicationIdSuffix = null
+            buildConfigField("String", "UPDATES", "\"\"")
+            matchingFallbacks += "release"
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

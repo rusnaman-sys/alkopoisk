@@ -15,3 +15,5 @@ Android-приложение: ищет напиток в интернет-маг
 - Проверка на живых сайтах: `gradle testDebugUnitTest -Dlive="jameson;absolut 0.7"`
 
 Каждый push в `main` собирает APK и публикует релиз `v1.0.N`; приложение само видит новый релиз и предлагает скачать его браузером. Сейчас выходят тестовые сборки (`kz.naman.alkopoisk.test`) с одноразовым ключом; основной ключ `release.jks` зашифрован и пока не используется.
+
+Сборка для Google Play: `gradle bundlePlay`, пакет `kz.naman.alkopoisk`, без обновлений с GitHub. Файл `alkogo-google-play.aab` лежит в каждом релизе.
